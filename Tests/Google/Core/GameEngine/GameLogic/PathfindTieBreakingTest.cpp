@@ -56,7 +56,7 @@ TEST_F(PathfindTieBreakingTest, SharedTieBreakingIsStableAndPreservesRetailOrder
 		s_useFixedPathfinding = fixed != 0;
 #endif
 		PathfindCell cells[3];
-		PathfindCellList open;
+		PathfindOpenList open;
 		const UnsignedInt progress[] = {20, 50, 50};
 		for (int i = 0; i != 3; ++i) {
 			const ICoord2D pos = {i, 0};
@@ -86,7 +86,7 @@ TEST_F(PathfindTieBreakingTest, ReverseInsertionOrdersCostsAndPreservesStableTie
 	s_useFixedPathfinding = true;
 #endif
 	PathfindCell cells[7];
-	PathfindCellList open;
+	PathfindOpenList open;
 	const UnsignedInt total[] = {10, 100, 100, 100, 90, 100, 110};
 	const UnsignedInt progress[] = {0, 20, 50, 50, 5, 35, 0};
 	for (int i = 0; i != 7; ++i) {
@@ -96,10 +96,12 @@ TEST_F(PathfindTieBreakingTest, ReverseInsertionOrdersCostsAndPreservesStableTie
 		cells[i].setTotalCost(total[i]);
 		cells[i].setCostSoFar(progress[i]);
 
+#if RETAIL_COMPATIBLE_PATHFINDING
 		// The low-cost head makes each subsequent insertion closer to the tail.
 		if (i >= 2) {
 			EXPECT_TRUE(open.canReverseSort(cells[i]));
 		}
+#endif
 		cells[i].putOnSortedOpenList(open);
 	}
 

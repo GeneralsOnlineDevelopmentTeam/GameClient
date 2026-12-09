@@ -19,14 +19,24 @@
 #pragma once
 
 #include "PathfindCellInfo.h"
+#include "PathfindOpenHeap.h"
 
 class Object;
+class PathfindCell;
 class PathfindCellList;
+struct PathfindOpenTraits;
 
 typedef UnsignedShort zoneStorageType;
 
 #if !RETAIL_COMPATIBLE_PATHFINDING
 #undef RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
+#endif
+
+#if RETAIL_COMPATIBLE_PATHFINDING
+typedef PathfindCellList PathfindOpenList;
+#else
+// The A* open list: a heap with the pop order of the sorted list it replaced, see PathfindOpenHeap.h.
+typedef PathfindOpenHeap<PathfindCell, PathfindOpenTraits> PathfindOpenList;
 #endif
 
 /**
@@ -92,19 +102,19 @@ public:
 #if RETAIL_COMPATIBLE_PATHFINDING
 	// Forward insertion sort that is 100% retail compatible
 	void forwardInsertionSortRetailCompatible(PathfindCellList& list);
-#endif
 
 	// Forward insertion sort, in ascending cost order
 	void forwardInsertionSort(PathfindCellList& list);
 
 	// Reverse insertion sort, in ascending cost order
 	void reverseInsertionSort(PathfindCellList& list);
+#endif
 
 	/// put self on "open" list in ascending cost order
-	void putOnSortedOpenList( PathfindCellList &list );
+	void putOnSortedOpenList( PathfindOpenList &list );
 
 	/// remove self from "open" list
-	void removeFromOpenList( PathfindCellList &list );
+	void removeFromOpenList( PathfindOpenList &list );
 
 	/// put self on "closed" list, return new list
 	void putOnClosedList( PathfindCellList &list );
@@ -115,8 +125,8 @@ public:
 	/// remove all cells from closed list.
 	static Int releaseClosedList( PathfindCellList &list );
 
-	/// remove all cells from closed list.
-	static Int releaseOpenList( PathfindCellList &list );
+	/// remove all cells from open list.
+	static Int releaseOpenList( PathfindOpenList &list );
 
 	PathfindCell *getNextOpen() {return m_info->m_nextOpen?m_info->m_nextOpen->m_cell: nullptr;}
 	PathfindCell *getPrevOpen() {return m_info->m_prevOpen?m_info->m_prevOpen->m_cell: nullptr;}
@@ -174,6 +184,8 @@ public:
 	static Bool groundCliff(const PathfindCell& targetCell, const PathfindCell& sourceCell);
 
 private:
+	friend struct PathfindOpenTraits;
+
 	// TheSuperHackers @fix Mauller 20/11/2026 Prefer greater cost-so-far when total path costs are tied.
 	// Equal total and cost-so-far values retain insertion order.
 	static Bool hasHigherPriority(const PathfindCellInfo* a, const PathfindCellInfo* b)
@@ -203,3 +215,11 @@ private:
 };
 
 typedef PathfindCell *PathfindCellP;
+
+// Open list heap access to a cell's search info (cells on the open list always have one).
+struct PathfindOpenTraits
+{
+	static Bool higherPriority(const PathfindCell *a, const PathfindCell *b) { return PathfindCell::hasHigherPriority(a->m_info, b->m_info); }
+	static UnsignedInt &seq(PathfindCell *c) { return c->m_info->m_openSeq; }
+	static Int &index(PathfindCell *c) { return c->m_info->m_openHeapIndex; }
+};

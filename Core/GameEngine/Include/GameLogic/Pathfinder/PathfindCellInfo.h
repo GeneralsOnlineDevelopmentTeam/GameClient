@@ -27,6 +27,7 @@ class PathfindCell;
 class PathfindCellInfo
 {
 	friend class PathfindCell;
+	friend struct PathfindOpenTraits;
 public:
 #if RETAIL_COMPATIBLE_PATHFINDING
 	static void forceCleanPathFindCellInfos();
@@ -48,6 +49,9 @@ protected:
 	PathfindCell *m_cell;															///< Cell this info belongs to currently.
 
 	UnsignedShort m_totalCost, m_costSoFar;	///< cost estimates for A* search
+
+	Int m_openHeapIndex;	///< slot in the open list heap, -1 when not on it
+	UnsignedInt m_openSeq;	///< open list insertion order, breaks priority ties like the old sorted list
 
 	/// have to include cell's coordinates, since cells are often accessed via pointer only
 	ICoord2D m_pos;

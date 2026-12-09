@@ -163,9 +163,25 @@ Pathfinder::~Pathfinder()
 	PathfindCellInfo::releaseCellInfos();
 }
 
+struct MoveCheckCacheEntry
+{
+	UnsignedInt generation;
+	ObjectID obj;
+	Int x, y, radius;
+	Int layer;
+	LocomotorSurfaceTypeMask acceptableSurfaces;
+	Bool centerInCell, considerTransient;
+	Bool result, enemyFixed, allyMoving, allyGoal;
+	Int allyFixedCount;
+};
+enum { MOVE_CHECK_CACHE_SIZE = 16384 }; // power of two
+static MoveCheckCacheEntry s_moveCheckCache[MOVE_CHECK_CACHE_SIZE];
+
 void Pathfinder::reset()
 {
 	frameToShowObstacles = 0;
+	// A new Pathfinder or map starts its open list generations over, so forget the old answers.
+	memset(s_moveCheckCache, 0, sizeof(s_moveCheckCache));
 	DEBUG_LOG(("Pathfind cell is %d bytes, PathfindCellInfo is %d bytes", sizeof(PathfindCell), sizeof(PathfindCellInfo)));
 
 	delete [] m_blockOfMapCells;
@@ -1025,8 +1041,14 @@ void Pathfinder::debugShowSearch(  Bool pathFound  )
 		addIcon(nullptr, 0, 0, color);	 // erase.
 	}
 
+#if RETAIL_COMPATIBLE_PATHFINDING
 	for( s = m_openList.getHead(); s; s=s->getNextOpen() )
 	{
+#else
+	for( Int openNdx = 0; openNdx < m_openList.size(); ++openNdx )
+	{
+		s = m_openList.at(openNdx);
+#endif
 		// create objects to show path - they decay
 		RGBColor color;
 		color.red = color.green = 0;
@@ -1394,6 +1416,54 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 		}
 	}
 	return true;
+}
+
+// One search expands each cell many times over (every expansion also walks the line to the goal), and
+// checkForMovement only reads what stays fixed until the search ends: unit positions and goals in the
+// cells, relationships. So its answer is remembered per search. Both callers run inside
+// examineNeighboringCells (examineCellsCallback's only use is its iterateCellsAlongLine call), so every
+// lookup happens inside a search, and the open list generation changes at the start and end of each
+// search (each one resets the open list). The key holds
+// every input checkForMovement reads, plus the surface mask for safety. A collision only evicts, it never
+// returns another key's answer, so the results are exactly checkForMovement's.
+
+Bool Pathfinder::checkForMovementInSearch(const Object *obj, TCheckMovementInfo &info)
+{
+#if RETAIL_COMPATIBLE_PATHFINDING
+	return checkForMovement(obj, info);
+#else
+	if (!obj) {
+		return checkForMovement(obj, info);
+	}
+	const UnsignedInt generation = m_openList.getGeneration();
+	const UnsignedInt h = ((UnsignedInt)info.cell.x * 73856093u) ^ ((UnsignedInt)info.cell.y * 19349663u) ^ ((UnsignedInt)info.layer * 83492791u) ^ ((UnsignedInt)info.radius * 2654435761u);
+	MoveCheckCacheEntry &e = s_moveCheckCache[h & (MOVE_CHECK_CACHE_SIZE - 1)];
+	if (e.generation == generation && generation != 0 && e.obj == obj->getID() && e.x == info.cell.x && e.y == info.cell.y
+		&& e.layer == (Int)info.layer && e.radius == info.radius && e.acceptableSurfaces == info.acceptableSurfaces
+		&& e.centerInCell == info.centerInCell && e.considerTransient == info.considerTransient) {
+		info.allyFixedCount = e.allyFixedCount;
+		info.enemyFixed = e.enemyFixed;
+		info.allyMoving = e.allyMoving;
+		info.allyGoal = e.allyGoal;
+		return e.result;
+	}
+	const Bool result = checkForMovement(obj, info);
+	e.generation = generation;
+	e.obj = obj->getID();
+	e.x = info.cell.x;
+	e.y = info.cell.y;
+	e.layer = (Int)info.layer;
+	e.radius = info.radius;
+	e.acceptableSurfaces = info.acceptableSurfaces;
+	e.centerInCell = info.centerInCell;
+	e.considerTransient = info.considerTransient;
+	e.result = result;
+	e.enemyFixed = info.enemyFixed;
+	e.allyMoving = info.allyMoving;
+	e.allyGoal = info.allyGoal;
+	e.allyFixedCount = info.allyFixedCount;
+	return result;
+#endif
 }
 
 /**
@@ -2361,7 +2431,7 @@ struct ExamineCellsStruct
 			info.radius = d->radius;
 			info.considerTransient = false;
 			info.acceptableSurfaces = d->theLoco->getValidSurfaces();
-			if (!pathfinder->checkForMovement(d->obj, info)) {
+			if (!pathfinder->checkForMovementInSearch(d->obj, info)) {
 				return 1; //abort.
 			}
 
@@ -2552,7 +2622,7 @@ Int Pathfinder::examineNeighboringCells(PathfindCell *parentCell, PathfindCell *
 			if (dy<0) dy = -dy;
 			if (dx>1+radius) info.considerTransient = false;
 			if (dy>1+radius) info.considerTransient = false;
-			if (!checkForMovement(obj, info) || info.enemyFixed) {
+			if (!checkForMovementInSearch(obj, info) || info.enemyFixed) {
 				if (!m_isTunneling) {
 					continue;
 				}

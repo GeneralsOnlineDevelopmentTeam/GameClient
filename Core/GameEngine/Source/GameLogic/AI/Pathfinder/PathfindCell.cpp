@@ -541,7 +541,6 @@ void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 		m_info->m_nextOpen = nullptr;
 	}
 }
-#endif
 
 // Forward insertion sort, returns early if the list is being initialized or we are prepending the list
 void PathfindCell::forwardInsertionSort(PathfindCellList& list)
@@ -713,6 +712,48 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 	}
 	return count;
 }
+#else
+
+/// put self on "open" list in ascending cost order
+void PathfindCell::putOnSortedOpenList( PathfindOpenList &list )
+{
+	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
+	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+
+	// mark the new cell as being on the open list
+	m_info->m_open = true;
+	m_info->m_closed = false;
+	list.push(this);
+}
+
+/// remove self from "open" list
+void PathfindCell::removeFromOpenList( PathfindOpenList &list )
+{
+	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
+	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+	list.remove(this);
+	m_info->m_open = false;
+}
+
+/// remove all cells from "open" list
+Int PathfindCell::releaseOpenList( PathfindOpenList &list )
+{
+	Int count = 0;
+	// Release in pop order, as the sorted list did, so the cell info free list ends up the same.
+	while (!list.empty()) {
+		count++;
+		PathfindCell *cur = list.getHead();
+		PathfindCellInfo *curInfo = cur->m_info;
+		DEBUG_ASSERTCRASH(curInfo->m_closed==FALSE && curInfo->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+		list.remove(cur);
+		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
+		curInfo->m_open = FALSE;
+		cur->releaseInfo();
+	}
+	list.reset();
+	return count;
+}
+#endif
 
 /// remove all cells from "closed" list
 Int PathfindCell::releaseClosedList( PathfindCellList &list )
