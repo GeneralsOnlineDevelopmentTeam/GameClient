@@ -495,6 +495,7 @@ set(GAMEENGINE_SRC
      Include/GameLogic/Pathfinder/PathfindConstants.h
      Include/GameLogic/Pathfinder/PathfindLayer.h
      Include/GameLogic/Pathfinder/PathfindZoneManager.h
+     Include/GameLogic/Pathfinder/PathfindZoneRelabel.h
      Include/GameLogic/Pathfinder/PathNode.h
      Include/GameLogic/Pathfinder/ZoneBlock.h
 #    Include/GameLogic/PartitionManager.h

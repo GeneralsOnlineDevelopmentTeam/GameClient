@@ -30,6 +30,7 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/GameLogic/GenOnlineQuickPathRuleTest.cpp
     GameEngine/GameLogic/PathfindHierarchyTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
+    GameEngine/GameLogic/PathfindZoneRelabelTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineSlotValidationTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineLocalApiPipeTest.cpp
     GameEngine/GameNetwork/GenOnline/GenOnlineFailureTextTest.cpp
