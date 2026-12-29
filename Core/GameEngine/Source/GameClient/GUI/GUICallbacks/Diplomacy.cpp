@@ -707,7 +707,8 @@ static void refreshBlockLabels()
 			continue;
 		const Bool blocked = IsMatchSlotBlocked(slotNumInRow[i]);
 		const UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE(blocked ? "GUI:GOUnblock" : "GUI:GOBlock", GenOnlineRealtime::MatchBlockLabel(blocked));
-		if (label.compare(buttonBlock[i]->winGetText()) != 0)
+		// GenOnline @bugfix arcticdolphin 29/12/2026 Buttons store labels in capitals, so only a comparison without case finds an unchanged label.
+		if (label.compareNoCase(buttonBlock[i]->winGetText()) != 0)
 			GadgetButtonSetText(buttonBlock[i], label);
 	}
 }
