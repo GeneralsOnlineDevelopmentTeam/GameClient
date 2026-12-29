@@ -232,13 +232,6 @@ Handle OpenLockedFolder(const std::string& path, std::string& outError)
 		return nullptr;
 	}
 
-	if (GenOnlinePluginDlopenSystem::HasCaseSensitiveNames(DescriptorFromHandle(folder)))
-	{
-		outError = "the folder " + path + " has case sensitive names";
-		CloseHandle(folder);
-		return nullptr;
-	}
-
 	return folder;
 }
 

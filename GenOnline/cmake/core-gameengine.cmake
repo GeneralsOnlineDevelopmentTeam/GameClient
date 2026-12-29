@@ -308,6 +308,7 @@ if(GENONLINE_PLUGIN_PLATFORM_ADAPTER STREQUAL "Dlopen")
     list(APPEND GAMEENGINE_SRC Include/GameNetwork/GenOnline/Provider/GenOnlinePluginDlopenSystem.h)
     genonline_platform_sources(GenOnlinePluginDlopenSystem GAMEENGINE_SRC
         ADAPTER Dyld Source/GameNetwork/GenOnline/Provider/GenOnlinePluginDlopenSystemDyld.cpp
+        ADAPTER Procfs Source/GameNetwork/GenOnline/Provider/GenOnlinePluginDlopenSystemProcfs.cpp
         ADAPTER Null Source/GameNetwork/GenOnline/Provider/GenOnlinePluginDlopenSystemNull.cpp
     )
 endif()

@@ -74,13 +74,8 @@ bool GetExecutablePath(std::string& outPath)
 	return true;
 }
 
-bool HasCaseSensitiveNames(int folderDescriptor)
-{
-	return fpathconf(folderDescriptor, _PC_CASE_SENSITIVE) == 1;
-}
-
-// The manifest keys fold only ASCII letters, and a folder that is not case sensitive cannot hold two names that
-// differ only in the case of other letters.
+// A manifest path holds no letters other than ASCII letters, so folding those finds every pair of names that differ
+// only in case.
 std::string FoldName(const std::string& name)
 {
 	std::string folded = name;

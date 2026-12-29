@@ -71,8 +71,9 @@ bool GetExecutableFolder(std::string& outFolder);
 // A folder or a link is refused.
 Handle OpenLockedFile(const std::string& path, std::string& outError);
 
-// Opens a folder and denies renames and deletes of it to every other handle. A link, a file or a folder with
-// case sensitive names is refused. A file system that cannot report case sensitivity counts as not case sensitive.
+// Opens a folder and denies renames and deletes of it to every other handle. A link or a file is refused. Windows
+// also refuses a folder with case sensitive names, and a file system that cannot report case sensitivity counts
+// there as not case sensitive.
 Handle OpenLockedFolder(const std::string& path, std::string& outError);
 
 void CloseHandle(Handle handle);

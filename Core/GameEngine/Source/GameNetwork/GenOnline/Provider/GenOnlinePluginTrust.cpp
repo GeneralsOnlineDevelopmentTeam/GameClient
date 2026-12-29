@@ -535,7 +535,7 @@ bool ParseManifest(const std::string& text, const std::string& pluginName, uint3
 	return true;
 }
 
-// Fails when the folder tree holds a link, a case sensitive folder, two names that differ only in case, or a
+// Fails when the folder tree holds a link, a folder that OpenLockedFolder refuses, two names that differ only in case, or a
 // file that is not one of the listed files that were hashed and stay locked. The manifest and its signature in
 // the plugin folder itself are the only files that the manifest does not list. Every folder in the tree stays
 // locked in handles.

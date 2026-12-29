@@ -34,9 +34,6 @@ bool GetDescriptorPath(int descriptor, std::string& outPath);
 // The path of the running executable with every link in it resolved.
 bool GetExecutablePath(std::string& outPath);
 
-// A file system that cannot report case sensitivity counts as not case sensitive.
-bool HasCaseSensitiveNames(int folderDescriptor);
-
-// Folds a name the way the file system compares names.
+// Folds a name so that names differing only in the case of letters fold to the same name.
 std::string FoldName(const std::string& name);
 } // namespace GenOnlinePluginDlopenSystem

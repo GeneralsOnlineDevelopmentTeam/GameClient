@@ -1,1 +1,2 @@
 genonline_platform_profile(posix)
+genonline_platform_use(GenOnlinePluginDlopenSystem Procfs)
