@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <set>
 #include <string>
 
 #include "StdDevice/Common/StdLocalFileSystem.h"
@@ -70,6 +71,19 @@ protected:
 			++count;
 		}
 		return count;
+	}
+
+	std::set<std::string> listFiles(const char *directory, const char *searchName) const
+	{
+		FilenameList filenameList;
+		m_fileSystem.getFileListInDirectory(directory, "", searchName, filenameList, FALSE);
+
+		std::set<std::string> filenames;
+		for (const AsciiString &filename : filenameList)
+		{
+			filenames.insert(filename.str());
+		}
+		return filenames;
 	}
 
 	std::filesystem::path m_previousDirectory;
@@ -145,4 +159,38 @@ TEST_F(StdLocalFileSystemTest, CreatesFileInFolderOfOtherLetterCase)
 	file = m_fileSystem.openFile("Data\\Scripts\\Skirmish.scb", File::READ | File::BINARY);
 	ASSERT_NE(file, nullptr);
 	EXPECT_EQ(readFile(file), "Skirmish");
+}
+
+// The search name is a mask, as FindFirstFile takes it in Win32LocalFileSystem.
+TEST_F(StdLocalFileSystemTest, ListsEveryFileForAnyFileMask)
+{
+	writeFile("Mod/Generals.csf", "");
+	writeFile("Mod/Readme", "");
+	writeFile("Mod/Scripts/SkirmishScripts.scb", "");
+
+	const std::set<std::string> everyFile = { "Mod\\Generals.csf", "Mod\\Readme" };
+	EXPECT_EQ(listFiles("Mod\\", "*"), everyFile);
+	EXPECT_EQ(listFiles("Mod\\", "*.*"), everyFile);
+}
+
+TEST_F(StdLocalFileSystemTest, ListsFilesOfExtensionInAnyLetterCase)
+{
+	writeFile("Mod/AIData.INI", "");
+	writeFile("Mod/Weapon.ini", "");
+	writeFile("Mod/Generals.csf", "");
+
+	const std::set<std::string> iniFiles = { "Mod\\AIData.INI", "Mod\\Weapon.ini" };
+	EXPECT_EQ(listFiles("Mod\\", "*.ini"), iniFiles);
+}
+
+TEST_F(StdLocalFileSystemTest, ListsFilesMatchingWholeMask)
+{
+	writeFile("Debug/DebugFrame_00001.txt", "");
+	writeFile("Debug/DebugFrame_00002.txt", "");
+	writeFile("Debug/ReleaseCRCInfo.txt", "");
+
+	const std::set<std::string> frames = { "Debug\\DebugFrame_00001.txt", "Debug\\DebugFrame_00002.txt" };
+	EXPECT_EQ(listFiles("Debug\\", "DebugFrame_*.txt"), frames);
+	EXPECT_EQ(listFiles("Debug\\", "debugframe_0000?.TXT"), frames);
+	EXPECT_EQ(listFiles("Debug\\", "DebugFrame_?.txt"), std::set<std::string>());
 }

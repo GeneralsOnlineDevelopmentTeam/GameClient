@@ -32,6 +32,7 @@
 #include "StdDevice/Common/StdLocalFileSystem.h"
 #include "StdDevice/Common/StdLocalFile.h"
 
+#include <cctype>
 #include <filesystem>
 
 #ifdef _WIN32
@@ -265,13 +266,47 @@ Bool StdLocalFileSystem::doesFileExist(const Char *filename) const
 	return std::filesystem::exists(path, ec);
 }
 
+// GenOnline @bugfix Okladnoj 24/12/2026 Match a file name against the search mask the way FindFirstFile
+// does in Win32LocalFileSystem: '*' stands for any run of characters, '?' for any one character, letter
+// case is ignored, and "*.*" matches every file, also one without an extension.
+static Bool matchesSearchMask(const char *name, const char *mask)
+{
+	if (strcmp(mask, "*.*") == 0) {
+		return TRUE;
+	}
+
+	const char *maskAfterStar = nullptr;
+	const char *nameAtStar = nullptr;
+	while (*name != '\0') {
+		if (*mask == '*') {
+			maskAfterStar = ++mask;
+			nameAtStar = name;
+			continue;
+		}
+		if (*mask == '?' || std::tolower(static_cast<unsigned char>(*mask)) == std::tolower(static_cast<unsigned char>(*name))) {
+			++mask;
+			++name;
+			continue;
+		}
+		if (maskAfterStar == nullptr) {
+			return FALSE;
+		}
+		mask = maskAfterStar;
+		name = ++nameAtStar;
+	}
+
+	while (*mask == '*') {
+		++mask;
+	}
+	return *mask == '\0';
+}
+
 void StdLocalFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories) const
 {
 	AsciiString directory = originalDirectory;
 	directory.concat(currentDirectory);
 
 	AsciiString asciisearch = directory;
-	auto searchExt = narrowToPath(searchName.str()).extension();
 	if (asciisearch.isEmpty()) {
 		asciisearch = ".";
 	}
@@ -300,7 +335,7 @@ void StdLocalFileSystem::getFileListInDirectory(const AsciiString& currentDirect
 	// The default iterator constructor creates an end iterator
 	for (; iter != std::filesystem::directory_iterator(); ++iter)	{
 		std::string filenameStr = pathToString(iter->path().filename());
-		if (!iter->is_directory() && iter->path().extension() == searchExt &&
+		if (!iter->is_directory() && matchesSearchMask(filenameStr.c_str(), searchName.str()) &&
 			(strcmp(filenameStr.c_str(), ".") != 0 && strcmp(filenameStr.c_str(), "..") != 0)) {
 			// if we haven't already, add this filename to the list.
 			// a stl set should only allow one copy of each filename
