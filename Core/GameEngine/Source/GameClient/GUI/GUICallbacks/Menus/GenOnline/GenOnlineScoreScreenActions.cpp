@@ -59,7 +59,8 @@ GameWindow *rowButton(GameWindow *parent, const char *kind, Int row)
 
 void setLabel(GameWindow *button, const UnicodeString &text)
 {
-	if (button->winGetText().compare(text) != 0)
+	// GenOnline @bugfix arcticdolphin 24/12/2026 Buttons store labels in capitals, and setting one every frame leaks.
+	if (button->winGetText().compareNoCase(text) != 0)
 	{
 		GadgetButtonSetText(button, text);
 	}
