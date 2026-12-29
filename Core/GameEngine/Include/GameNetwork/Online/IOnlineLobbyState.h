@@ -267,8 +267,6 @@ public:
 	virtual Bool isDisconnectedAfterGameStart(Int *reason) const = 0;
 	virtual void markAsDisconnectedAfterGameStart(Int reason) = 0;
 
-	virtual Bool didPlayerPreorder( Int profileID ) const = 0;
-	virtual void markPlayerAsPreorder( Int profileID ) = 0;
 
 	virtual void setMaxMessagesPerUpdate( Int num ) = 0;
 	virtual Int getMaxMessagesPerUpdate() = 0;

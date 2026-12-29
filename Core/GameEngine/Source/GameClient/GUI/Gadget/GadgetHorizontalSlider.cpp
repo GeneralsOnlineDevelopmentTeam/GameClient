@@ -457,7 +457,7 @@ WindowMsgHandledType GadgetHorizontalSliderSystem( GameWindow *window, UnsignedI
 
 			// Translate to window coords
 			newPos = (Int)((newPos - s->minVal) * s->numTicks);
-			newPos = clamp(0, newPos, (Int)((s->maxVal - s->minVal) * s->numTicks));
+			newPos = clampLowFirst(newPos, 0, (Int)((s->maxVal - s->minVal) * s->numTicks));
 
 #if defined(GENONLINE)
 			child->winSetPosition( newPos , GadgetHorizontalSliderThumbTop( window, child ) );

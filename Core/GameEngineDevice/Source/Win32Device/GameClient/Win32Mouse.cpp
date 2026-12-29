@@ -516,13 +516,11 @@ void Win32Mouse::initCursorResources()
 
 				// check for a MOD cursor.
 				Bool loaded = FALSE;
-				if (TheGlobalData->m_modDir.isNotEmpty())
+				const std::vector<AsciiString>& modDirs = TheGlobalData->m_modDirs;
+				for (std::vector<AsciiString>::const_iterator it = modDirs.begin(); it != modDirs.end(); ++it)
 				{
-					AsciiString fname;
-					if (m_cursorInfo[cursor].numDirections > 1)
-						fname.format("%sdata\\cursors\\%s%d.ANI", TheGlobalData->m_modDir.str(), m_cursorInfo[cursor].textureName.str(), direction);
-					else
-						fname.format("%sdata\\cursors\\%s.ANI", TheGlobalData->m_modDir.str(), m_cursorInfo[cursor].textureName.str());
+					AsciiString fname = *it;
+					fname.concat(resourcePath);
 
 					if (TheLocalFileSystem->doesFileExist(fname.str()))
 					{
@@ -532,6 +530,7 @@ void Win32Mouse::initCursorResources()
 						cursorResources[cursor][direction]=LoadCursorFromFile(fname.str());
 #endif
 						loaded = TRUE;
+						break;
 					}
 				}
 

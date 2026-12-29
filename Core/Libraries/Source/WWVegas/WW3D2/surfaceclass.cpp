@@ -35,6 +35,7 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "surfaceclass.h"
+#include <Utility/algorithm_adapter.h>
 #include "formconv.h"
 #include "dx8wrapper.h"
 #include "WWMath/vector2i.h"
@@ -357,9 +358,9 @@ void SurfaceClass::Hue_Shift(const Vector3 &hsv_shift)
 		{
 			Convert_Pixel(rgb,sd,&bits[x*size]);
 			Recolor(rgb,hsv_shift);
-			rgb.X=clamp(0.0f,rgb.X,1.0f);
-			rgb.Y=clamp(0.0f,rgb.Y,1.0f);
-			rgb.Z=clamp(0.0f,rgb.Z,1.0f);
+			rgb.X=std::clamp(rgb.X,0.0f,1.0f);
+			rgb.Y=std::clamp(rgb.Y,0.0f,1.0f);
+			rgb.Z=std::clamp(rgb.Z,0.0f,1.0f);
 			Convert_Pixel(&bits[x*size],sd,rgb);
 		}
 		bits+=pitch;

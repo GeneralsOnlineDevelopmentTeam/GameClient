@@ -456,11 +456,7 @@ void Network::init()
 	m_conMgr->init();
 
 	m_lastFrame = 0;
-#if defined(GENONLINE)
-	m_runAhead = std::min(MAX_FRAMES_AHEAD / 2, std::max(MIN_RUNAHEAD, 30)); ///< @todo: don't hard-code the run-ahead.
-#else
-	m_runAhead = std::min(MAX_FRAMES_AHEAD/2, std::max(MIN_RUNAHEAD, 30)); ///< @todo: don't hard-code the run-ahead.
-#endif
+	m_runAhead = std::clamp(30, MIN_RUNAHEAD, MAX_FRAMES_AHEAD/2); ///< @todo: don't hard-code the run-ahead.
 #if defined(GENONLINE)
 	m_frameRate = LOGICFRAMES_PER_SECOND; // the logic rate update() sets once the match runs
 #else
@@ -533,7 +529,7 @@ void Network::applyStartRunAhead(Int runAhead, Int maxRttMs, Int pairs)
 		return;
 	}
 
-	runAhead = clamp<Int>(m_conMgr->getRunAheadFloor(), runAhead, m_conMgr->getRunAheadCap());
+	runAhead = clampLowFirst<Int>(runAhead, m_conMgr->getRunAheadFloor(), m_conMgr->getRunAheadCap());
 	const Int previousRunAhead = m_runAhead;
 
 	// no frame of the match has run and no peer sent commands for one, every peer waits for the local load complete first
@@ -1303,7 +1299,7 @@ void Network::updatePace() {
 			shortFrames = 1;
 		}
 	}
-	shortFrames = clamp<Int>(0, shortFrames, lowFrames);
+	shortFrames = clampLowFirst<Int>(shortFrames, 0, lowFrames);
 
 	const Real share = (1.0f - PACE_FLOOR_SPEED) / (Real)lowFrames;
 	const Real target = 1.0f - share * (Real)shortFrames;

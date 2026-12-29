@@ -929,7 +929,7 @@ void Object::setOrRestoreTeam( Team* team, Bool restoring )
 		if (m_team->isInList_TeamMemberList(this))
 		{
 			m_team->removeFrom_TeamMemberList(this);
-			m_team->getControllingPlayer()->becomingTeamMember(this, false);
+			m_team->getControllingPlayer()->becomingTeamMember(this, false, restoring);
 		}
 	}
 
@@ -942,7 +942,7 @@ void Object::setOrRestoreTeam( Team* team, Bool restoring )
 		if (!m_team->isInList_TeamMemberList(this))
 		{
 			m_team->prependTo_TeamMemberList(this);
-			m_team->getControllingPlayer()->becomingTeamMember(this, true);
+			m_team->getControllingPlayer()->becomingTeamMember(this, true, restoring);
 		}
 
 		// now, adjust the attitude of the unit to its new team.
@@ -1060,6 +1060,7 @@ void Object::setStatus( ObjectStatusMaskType objectStatus, Bool set )
 			m_repulsorHelper->sleepUntil(TheGameLogic->getFrame() + 2*LOGICFRAMES_PER_SECOND);
 		}
 
+#if !(RTS_GENERALS && (RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE))
 		if( objectStatus.test( OBJECT_STATUS_STEALTHED ) || objectStatus.test( OBJECT_STATUS_DETECTED ) || objectStatus.test( OBJECT_STATUS_DISGUISED ) )
 		{
 			//Kris: Aug 20, 2003
@@ -1069,7 +1070,7 @@ void Object::setStatus( ObjectStatusMaskType objectStatus, Bool set )
 				handlePartitionCellMaintenance();
 			}
 		}
-
+#endif
 
 		// when an object's construction status changes, it needs to have its partition data updated,
 		// in order to maintain the shroud correctly.
@@ -3579,9 +3580,9 @@ Bool Object::getHealthBoxDimensions(Real &healthBoxHeight, Real &healthBoxWidth)
 	}
 
 	//just add the major and minor axes
-	Real size = MAX(20.0f, MIN(150.0f, (getGeometryInfo().getMajorRadius() + getGeometryInfo().getMinorRadius())) );
+	Real size = std::max(std::min((getGeometryInfo().getMajorRadius() + getGeometryInfo().getMinorRadius()), 150.0f), 20.0f);
 	healthBoxHeight = defaultHealthBoxHeight;
-	healthBoxWidth = MAX(20.0f, size * 2.0f);
+	healthBoxWidth = std::max(size * 2.0f, 20.0f);
 	return TRUE;
 
 #endif
@@ -4158,21 +4159,15 @@ void Object::crc( Xfer *xfer )
 	* 6: We do indeed need to save m_containedBy.  The comment misrepresents what the contain module will do.
 	* 7: save full mtx, not pos+orient.
 	* 8: Kris: Conversion of object status bits from UnsignedInt to BitFlags<>
-	* 9: Extra sighting for reveal to all with different range units
+	* 9: Extra sighting for reveal to all with different range units (Added in Zero Hour)
 	*/
 //-------------------------------------------------------------------------------------------------
 void Object::xfer( Xfer *xfer )
 {
 
 	// version
-#if RTS_GENERALS
-
-#if RETAIL_COMPATIBLE_XFER_SAVE
+#if RTS_GENERALS && RETAIL_COMPATIBLE_XFER_SAVE
 	const XferVersion currentVersion = 7;
-#else
-	const XferVersion currentVersion = 8;
-#endif
-
 #else
 	const XferVersion currentVersion = 9;
 #endif
@@ -5191,7 +5186,7 @@ void Object::look()
 		// Some things get Destroyed directly without hitting Death.
 		if( !isDestroyed() && !isEffectivelyDead() )
 		{
-
+#if !RTS_GENERALS
       ContainModuleInterface * contain = (getContainedBy() ? getContainedBy()->getContain() : nullptr);
       if ( contain && !contain->isGarrisonable() )
           return;// dont look, 'cause you are in a tunnel, now
@@ -5199,6 +5194,7 @@ void Object::look()
 			// you entered the transport.  Remember, this hackiness is caused by the fact that we never realized that
 			// garrisoned buildings weren't looking, we were just seeing the leftover last look of the guy inside.
 			// Otherwise we'd just have enclosingContainer control looking which is the 'correct' answer.
+#endif
 
 			Real shroudClearingRange = getShroudClearingRange();
 			if( shroudClearingRange > 0.0f )
@@ -5224,7 +5220,11 @@ void Object::look()
 					}
 
 					// Other players can also be looking through our eyes.
+#if RTS_GENERALS
+					lookingMask |= controller->getVisionSpiedMask();
+#else
 					lookingMask |= m_visionSpiedMask;
+#endif
 				}
 
 				Coord3D pos = *getPosition();
@@ -5243,6 +5243,7 @@ void Object::look()
 	//									));
 			}
 
+#if !(RTS_GENERALS && (RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE))
 			//Now reveal to everyone if we're special. Note this works differently than KINDOF_REVEAL_TO_ALL because
 			//the kindof uses the same range as allies, spies, and owners would see. This template based shroud
 			//reveal to all range can specify a different value so we can get a much smaller reveal distance.
@@ -5264,6 +5265,7 @@ void Object::look()
 					m_partitionRevealAllLastLook->m_howFar = shroudRevealToAllRange;
 				}
 			}
+#endif
 		}
 	}
 }

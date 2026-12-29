@@ -38,6 +38,7 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/textureatlas.h"
+#include <Utility/algorithm_adapter.h>
 
 
 static const float WATER_WAKE_SIZE_BOOST = 2.0f;
@@ -108,8 +109,8 @@ static Vector4 getVertexColor(const RGBColor& color, Real alpha, ParticleSystemI
 		}
 		if (shaderType == ParticleSystemInfo::ALPHA)
 		{
-			alpha = clamp(0.0f, alpha, 1.0f);
-			return Vector4(clamp(0.0f, color.red, 1.0f) * alpha, clamp(0.0f, color.green, 1.0f) * alpha, clamp(0.0f, color.blue, 1.0f) * alpha, alpha);
+			alpha = std::clamp(alpha, 0.0f, 1.0f);
+			return Vector4(std::clamp(color.red, 0.0f, 1.0f) * alpha, std::clamp(color.green, 0.0f, 1.0f) * alpha, std::clamp(color.blue, 0.0f, 1.0f) * alpha, alpha);
 		}
 	}
 
@@ -374,9 +375,9 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 			if (useShaderPipeline && needsWaterWakeCompensation(sys))
 			{
 				sizeArray[pointCount] *= WATER_WAKE_SIZE_BOOST;
-				RGBAArray[pointCount].X = MIN(1.0f, RGBAArray[pointCount].X * WATER_WAKE_COLOR_BOOST);
-				RGBAArray[pointCount].Y = MIN(1.0f, RGBAArray[pointCount].Y * WATER_WAKE_COLOR_BOOST);
-				RGBAArray[pointCount].Z = MIN(1.0f, RGBAArray[pointCount].Z * WATER_WAKE_COLOR_BOOST);
+				RGBAArray[pointCount].X = std::min(RGBAArray[pointCount].X * WATER_WAKE_COLOR_BOOST, 1.0f);
+				RGBAArray[pointCount].Y = std::min(RGBAArray[pointCount].Y * WATER_WAKE_COLOR_BOOST, 1.0f);
+				RGBAArray[pointCount].Z = std::min(RGBAArray[pointCount].Z * WATER_WAKE_COLOR_BOOST, 1.0f);
 			}
 
 			if (useShaderPipeline && !useSharedBlendMode && shaderType == ParticleSystemInfo::ADDITIVE)

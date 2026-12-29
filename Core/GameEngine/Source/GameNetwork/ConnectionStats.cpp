@@ -440,7 +440,7 @@ void RunAheadSpikeController::forget(Real *hist, Real &mass, Real factor)
 
 void RunAheadSpikeController::addSample(Real *hist, Real &mass, Int need)
 {
-	hist[clamp<Int>(0, need, BUCKETS - 1)] += 1.0f;
+	hist[clampLowFirst<Int>(need, 0, BUCKETS - 1)] += 1.0f;
 	mass += 1.0f;
 }
 
@@ -482,11 +482,11 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 	d.reason = REASON_HOLD;
 	d.fastDrop = FALSE;
 
-	const Int window = clamp<Int>(SPIKE_WINDOW_MIN_MS, windowMs, SPIKE_WINDOW_MAX_MS);
+	const Int window = clampLowFirst<Int>(windowMs, SPIKE_WINDOW_MIN_MS, SPIKE_WINDOW_MAX_MS);
 	const Real factor = (Real)pow((double)SPIKE_FORGET, (double)window / (double)SPIKE_FORGET_MS);
-	need = clamp<Int>(0, need, BUCKETS - 1);
+	need = clampLowFirst<Int>(need, 0, BUCKETS - 1);
 	// GenOnline @tweak arcticdolphin 13/12/2026 A level shift took over whole stalls on top of the run ahead in force, so each one raised the input delay further.
-	const Int shiftNeed = stalled ? std::min(need, std::max(clamp<Int>(0, cushionNeed, BUCKETS - 1), runAhead + marginFrames + SPIKE_SHIFT_STALL_FRAMES)) : need;
+	const Int shiftNeed = stalled ? std::min(need, std::max(clampLowFirst<Int>(cushionNeed, 0, BUCKETS - 1), runAhead + marginFrames + SPIKE_SHIFT_STALL_FRAMES)) : need;
 	m_recentNeed[m_recentCount % RECENT_RING] = need;
 	m_recentMs[m_recentCount % RECENT_RING] = window;
 	++m_recentCount;
@@ -643,7 +643,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 		}
 	}
 	const Int cover = (inHorizon > SPIKE_ALLOWED) ? std::min(SPIKE_EXTRA_MAX_FRAMES, heights[SPIKE_ALLOWED]) : 0;
-	const Int target = clamp<Int>(floorFrames, base + cover, capFrames);
+	const Int target = clampLowFirst<Int>(base + cover, floorFrames, capFrames);
 
 	m_gateCleanMs = (!m_inSpike && !stalled && need <= target + 1) ? (m_gateCleanMs + window) : 0;
 	const Bool gateClean = m_gateCleanMs >= SAFE_CLEAN_MS;
@@ -666,7 +666,7 @@ RunAheadSpikeController::Decision RunAheadSpikeController::onWindow(time_t now, 
 			insertSorted(recent, recentCount, m_recentNeed[at]);
 			recentMs += m_recentMs[at];
 		}
-		const Int level = clamp<Int>(floorFrames, recent[recentCount / 2], capFrames);
+		const Int level = clampLowFirst<Int>(recent[recentCount / 2], floorFrames, capFrames);
 		if (level < target)
 		{
 			goal = level;

@@ -2798,10 +2798,10 @@ void BGFX_RENDERER::Find_Surface_Bounding_Box(SurfaceClass & surface, Vector2i *
             myalpha=(myalpha>>(8-alphabits)) & mask;
             if (myalpha)
             {
-                realmin.I = MIN(realmin.I, x);
-                realmax.I = MAX(realmax.I, x);
-                realmin.J = MIN(realmin.J, y);
-                realmax.J = MAX(realmax.J, y);
+                realmin.I = std::min(x, realmin.I);
+                realmax.I = std::max(x, realmax.I);
+                realmin.J = std::min(y, realmin.J);
+                realmax.J = std::max(y, realmax.J);
             }
         }
     }

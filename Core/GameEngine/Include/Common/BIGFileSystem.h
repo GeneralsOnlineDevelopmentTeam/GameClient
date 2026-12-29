@@ -53,9 +53,18 @@ public:
 	virtual void closeArchiveFile(const Char *filename) override;
 	virtual void closeAllFiles() override;															///< Close all files associated with ArchiveFiles
 
-	virtual Bool loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool overwrite = FALSE) override;
+#if defined(GENONLINE)
+	virtual Bool loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool mod = FALSE) override;
 
 	virtual void loadMods() override;
-protected:
+#else
+	virtual Bool loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask) override;
+#endif
 
+private:
+#if defined(GENONLINE)
+	Bool loadArchiveFile(const AsciiString& filename, Int priority);
+#else
+	Bool loadArchiveFile(const AsciiString& filename);
+#endif
 };

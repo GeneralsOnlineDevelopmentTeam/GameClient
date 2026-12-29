@@ -983,7 +983,7 @@ namespace
 		if (s_focusRow >= 0)
 		{
 			Action actions[3];
-			s_focusColumn = clamp(0, s_focusColumn, (std::max)(0, rowActions(s_rows[s_focusRow], actions) - 1));
+			s_focusColumn = clampLowFirst(s_focusColumn, 0, (std::max)(0, rowActions(s_rows[s_focusRow], actions) - 1));
 		}
 	}
 
@@ -1026,8 +1026,8 @@ namespace
 		// The title bar and the tab strip lie on the frame of the panel, so their outlines are one line.
 		const Int stripHeight = scaleY(TitleHeight) + scaleY(TabHeight);
 		const Int minimumHeight = stripHeight + scaleY(MinimumPageHeight);
-		const Int left = clamp(0, s_moved ? s_panelX : 0, (Int)TheDisplay->getWidth() - width);
-		const Int wantedTop = clamp(0, s_moved ? s_panelY : scaleY(PanelTop), (Int)TheDisplay->getHeight() - minimumHeight);
+		const Int left = clampLowFirst(s_moved ? s_panelX : 0, 0, (Int)TheDisplay->getWidth() - width);
+		const Int wantedTop = clampLowFirst(s_moved ? s_panelY : scaleY(PanelTop), 0, (Int)TheDisplay->getHeight() - minimumHeight);
 		if (s_moved)
 		{
 			s_panelX = left;
@@ -1064,7 +1064,7 @@ namespace
 				++s_firstRow;
 			}
 		}
-		s_firstRow = clamp(0, s_firstRow, (std::min)(lastFirst, (std::max)(0, count - 1)));
+		s_firstRow = clampLowFirst(s_firstRow, 0, (std::min)(lastFirst, (std::max)(0, count - 1)));
 
 		const Int pageHeight = fixedPage ? maxPage : (std::min)(total, maxPage);
 		parent->winSetPosition(left, top);
@@ -1650,7 +1650,7 @@ namespace
 
 	void setScrollSpeed(Int speed)
 	{
-		speed = clamp(ScrollMin, speed, ScrollMax);
+		speed = clampLowFirst(speed, ScrollMin, ScrollMax);
 		TheWritableGlobalData->m_keyboardScrollFactor = speed / 100.0f;
 		OptionPreferences pref;
 		pref["ScrollFactor"] = numberText(speed);
@@ -1659,7 +1659,7 @@ namespace
 
 	void setMusicVolume(Int volume)
 	{
-		s_musicVolume = clamp(0, volume, 100);
+		s_musicVolume = clampLowFirst(volume, 0, 100);
 		TheAudio->setVolume(s_musicVolume / 100.0f, (AudioAffect)(AudioAffect_Music | AudioAffect_SystemSetting));
 		OptionPreferences pref;
 		pref["MusicVolume"] = numberText(s_musicVolume);
@@ -1668,7 +1668,7 @@ namespace
 
 	void setVoicesVolume(Int volume)
 	{
-		s_voicesVolume = clamp(0, volume, 100);
+		s_voicesVolume = clampLowFirst(volume, 0, 100);
 		TheAudio->setVolume(s_voicesVolume / 100.0f, (AudioAffect)(AudioAffect_Speech | AudioAffect_SystemSetting));
 		OptionPreferences pref;
 		pref["VoiceVolume"] = numberText(s_voicesVolume);
@@ -1678,7 +1678,7 @@ namespace
 	// Both the 2D and the 3D effects share one value, and the relative setting of the audio data lowers one of them, as the Options menu does.
 	void setEffectsVolume(Int volume)
 	{
-		s_effectsVolume = clamp(0, volume, 100);
+		s_effectsVolume = clampLowFirst(volume, 0, 100);
 		Real sound2DVolume = s_effectsVolume / 100.0f;
 		Real sound3DVolume = s_effectsVolume / 100.0f;
 		Real relative2DVolume = TheAudio->getAudioSettings()->m_relative2DVolume;
@@ -2012,7 +2012,7 @@ namespace
 		}
 		Action actions[3];
 		const Int count = rowActions(row, actions);
-		s_focusColumn = clamp(0, s_focusColumn + direction, (std::max)(0, count - 1));
+		s_focusColumn = clampLowFirst(s_focusColumn + direction, 0, (std::max)(0, count - 1));
 	}
 
 	void activateFocus()
@@ -2032,7 +2032,7 @@ namespace
 		const Int count = rowActions(s_rows[s_focusRow], actions);
 		if (count > 0)
 		{
-			perform(s_focusRow, actions[clamp(0, s_focusColumn, count - 1)]);
+			perform(s_focusRow, actions[clampLowFirst(s_focusColumn, 0, count - 1)]);
 		}
 	}
 

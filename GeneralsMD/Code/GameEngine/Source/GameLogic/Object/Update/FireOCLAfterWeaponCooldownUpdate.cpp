@@ -51,6 +51,8 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------------------------
 FireOCLAfterWeaponCooldownUpdateModuleData::FireOCLAfterWeaponCooldownUpdateModuleData()
@@ -204,7 +206,7 @@ void FireOCLAfterWeaponCooldownUpdate::fireOCL()
 #else
 	UnsignedInt oclFrames = (UnsignedInt)(seconds * LOGICFRAMES_PER_SECOND);
 #endif
-	oclFrames = MIN( oclFrames, data->m_oclMaxFrames );
+	oclFrames = std::min(data->m_oclMaxFrames, oclFrames);
 
 	ObjectCreationList::create( data->m_ocl, obj, obj, oclFrames );
 

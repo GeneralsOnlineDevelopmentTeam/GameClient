@@ -35,6 +35,8 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/SmartBombTargetHomingUpdate.h"
 
+#include <Utility/algorithm_adapter.h>
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 SmartBombTargetHomingUpdate::SmartBombTargetHomingUpdate( Thing *thing, const ModuleData* moduleData ) : UpdateModule( thing, moduleData )
@@ -98,9 +100,9 @@ UpdateSleepTime SmartBombTargetHomingUpdate::update()
 
 #if defined(GENONLINE)
   // GenOnline @bugfix arcticdolphin 09/12/2026 The course correction factor is authored per base frame and applies every logic frame.
-  Real statusCoeff = ConvertBaseFrameFactorToFrameFactor( MAX( 0.0f, MIN( 1.0f, d->m_courseCorrectionScalar)) );
+  Real statusCoeff = ConvertBaseFrameFactorToFrameFactor( std::max(std::min(d->m_courseCorrectionScalar, 1.0f), 0.0f) );
 #else
-  Real statusCoeff = MAX( 0.0f, MIN( 1.0f, d->m_courseCorrectionScalar));
+  Real statusCoeff = std::max(std::min(d->m_courseCorrectionScalar, 1.0f), 0.0f);
 #endif
   Real targetCoeff = 1.0f - statusCoeff;
 

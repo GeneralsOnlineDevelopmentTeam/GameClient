@@ -337,8 +337,8 @@ static Int getListboxBottomEntry( ListboxData *list )
 //=============================================================================
 static void removeSelection( ListboxData *list, Int i )
 {
-	memcpy( &list->selections[i], &list->selections[(i+1)],
-						((list->listLength - i) * sizeof(Int)) );
+	memmove( &list->selections[i], &list->selections[(i+1)],
+						((list->listLength - i - 1) * sizeof(Int)) );
 
 	// put -1 at end of list just for safety
 	list->selections[(list->listLength - 1)] = -1;
@@ -1609,7 +1609,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			memmove( &list->listData[mData1], &list->listData[(mData1+1)],
 							(list->endPos - mData1 - 1) * sizeof(ListEntryRow) );
 #else
-			memcpy( &list->listData[mData1], &list->listData[(mData1+1)],
+			memmove( &list->listData[mData1], &list->listData[(mData1+1)],
 							(list->endPos - mData1 - 1) * sizeof(ListEntryRow) );
 #endif
 #if defined(GENONLINE)
@@ -1954,7 +1954,7 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 			//
 			// copy the cells up
 			//
-			memcpy(list->listData, &list->listData[mData1],
+			memmove(list->listData, &list->listData[mData1],
 						(list->endPos - mData1) * sizeof(ListEntryRow) );
 
 			list->endPos -= mData1;

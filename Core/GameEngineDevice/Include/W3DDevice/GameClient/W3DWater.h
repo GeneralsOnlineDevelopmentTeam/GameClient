@@ -33,9 +33,9 @@
 #include "WW3D2/dx8indexbuffer.h"
 #include "WW3D2/shader.h"
 #include "WW3D2/vertmaterial.h"
-#include "WW3D2/light.h"
 #include "Common/GameType.h"
 #include "Common/Snapshot.h"
+#include "W3DDevice/GameClient/W3DRiver.h"
 
 #define INVALID_WATER_HEIGHT 0.0f	///water height guaranteed to be below all terrain.
 
@@ -66,9 +66,9 @@ public:
 	enum WaterType
 	{
 		WATER_TYPE_0_TRANSLUCENT = 0,	//translucent water, no reflection
-		WATER_TYPE_1_FB_REFLECTION,		//legacy frame buffer reflection (non translucent)
-		WATER_TYPE_2_PVSHADER,		//pixel/vertex shader, texture reflection
-		WATER_TYPE_3_GRIDMESH,		//3D Mesh based water
+		WATER_TYPE_1_FB_REFLECTION = 1,	//legacy frame buffer reflection (non translucent)
+		WATER_TYPE_2_PVSHADER = 2,		//pixel/vertex shader, texture reflection
+		WATER_TYPE_3_GRIDMESH = 3,		//3D Mesh based water
 	};
 
 	WaterRenderObjClass();
@@ -129,7 +129,6 @@ protected:
 	ShaderClass m_shaderClass; ///<shader or rendering state for heightmap
 	VertexMaterialClass	  		*m_vertexMaterialClass;	///<vertex lighting material
 	VertexMaterialClass			*m_meshVertexMaterialClass; ///<vertex lighting marial for 3D water.
-	LightClass					*m_meshLight;				///<light used for 3D Mesh Water.
 	TextureClass *m_alphaClippingTexture;	///<used for faked clipping using alpha
 	Real	m_dx;	///<x extent of water surface (offset from local center)
 	Real	m_dy;	///<y extent of water surface (offset from local center)
@@ -203,18 +202,16 @@ protected:
 	Int  m_gridCellsY;					///<number of cells along height
 
 	Real m_riverVOrigin;
-	TextureClass *m_riverTexture;
 	TextureClass *m_whiteTexture;		///< a texture containing only white used for null pixel shader stages.
 	TextureClass *m_waterNoiseTexture;
 	DWORD	m_waterPixelShader;		///<D3D handle to pixel shader.
-	DWORD	m_riverWaterPixelShader;		///<D3D handle to pixel shader.
 	DWORD	m_trapezoidWaterPixelShader;	///<handle to D3D vertex shader
 	TextureClass *m_waterSparklesTexture;
 	Real m_riverXOffset;
 	Real m_riverYOffset;
 	Bool m_drawingRiver;
 	Bool m_disableRiver;
-	TextureClass *m_riverAlphaEdge;
+	W3DRiver m_river;
 
 	TimeOfDay m_tod;	///<time of day setting for reflected cloud layer
 
@@ -249,7 +246,6 @@ protected:
 	Bool getClippedWaterPlane(CameraClass *cam, AABoxClass *box);
 
 	void setupFlatWaterShader();
-	void setupJbaWaterShader();
 	void cleanupJbaWaterShader();
 	// GenOnline @feature bobtista 14/12/2026 Fills the textures and settings shared by the bgfx water draws.
 	void fillWaterDraw(RenderWaterDraw &water);

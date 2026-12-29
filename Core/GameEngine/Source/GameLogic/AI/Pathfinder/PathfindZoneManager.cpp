@@ -24,6 +24,8 @@
 #include "GameLogic/Pathfinder/ZoneBlock.h"
 #include "GameLogic/TerrainLogic.h"
 
+#include <Utility/algorithm_adapter.h>
+
 PathfindZoneManager::PathfindZoneManager() : m_maxZone(0),
 m_nextFrameToCalculateZones(0),
 m_groundCliffZones(nullptr),
@@ -140,9 +142,9 @@ void PathfindZoneManager::markZonesDirty()  ///< Called when the zones need to b
 	}
 #if defined(GENONLINE)
 	// GenOnline @bugfix arcticdolphin 15/12/2026 The zone update delay is authored in base frames.
-	m_nextFrameToCalculateZones = MIN( m_nextFrameToCalculateZones, TheGameLogic->getFrame() + ConvertBaseFramesToFrames(ZONE_UPDATE_FREQUENCY) );
+	m_nextFrameToCalculateZones = std::min(TheGameLogic->getFrame() + ConvertBaseFramesToFrames(ZONE_UPDATE_FREQUENCY), m_nextFrameToCalculateZones);
 #else
-	m_nextFrameToCalculateZones = MIN( m_nextFrameToCalculateZones, TheGameLogic->getFrame() + ZONE_UPDATE_FREQUENCY );
+	m_nextFrameToCalculateZones = std::min(TheGameLogic->getFrame() + ZONE_UPDATE_FREQUENCY, m_nextFrameToCalculateZones);
 #endif
 #endif
 }

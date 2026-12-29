@@ -155,7 +155,7 @@ ArchiveFileSystem::~ArchiveFileSystem()
 #if defined(GENONLINE)
 void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Int priority)
 #else
-void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool overwrite)
+void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile* archiveFile)
 #endif
 {
 #if defined(GENONLINE)
@@ -215,30 +215,20 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 			++shadowedFiles;
 
 		if (position == ordered.size())
-#else
-		ArchivedFileLocationMap::iterator fileIt;
-		if (overwrite)
-#endif
 		{
-#if defined(GENONLINE)
 			dirInfo->m_files.insert(std::make_pair(token, archiveFile));
-#else
-			// When overwriting, try place the new value at the beginning of the key list.
-			fileIt = dirInfo->m_files.lower_bound(token);
-#endif
 		}
 		else
 		{
-#if defined(GENONLINE)
 			ordered.insert(ordered.begin() + position, archiveFile);
 			dirInfo->m_files.erase(range.first, range.second);
 			for (size_t k = 0; k < ordered.size(); ++k)
 				dirInfo->m_files.insert(std::make_pair(token, ordered[k]));
-#else
-			// Append to the end of the key list.
-			fileIt = dirInfo->m_files.end();
-#endif
 		}
+#else
+		// Append to the end of the key list.
+		dirInfo->m_files.insert(dirInfo->m_files.end(), std::make_pair(token, archiveFile));
+#endif
 
 #if defined(GENONLINE)
 		DEBUG_LOG(("ArchiveFileSystem::loadIntoDirectoryTree - adding file %s, archived in %s, priority %d", it->str(), archiveFile->getName().str(), priority));
@@ -507,8 +497,6 @@ void ArchiveFileSystem::mountListedArchive(const ArchiveMountEntry& entry, Int p
 		for (FilenameListIter it = files.begin(); it != files.end(); ++it)
 			bigPaths.push_back(it->str());
 	}
-#else
-		dirInfo->m_files.insert(fileIt, std::make_pair(token, archiveFile));
 #endif
 
 #if defined(GENONLINE)
@@ -987,31 +975,11 @@ ArchiveFileSystem::ArchivedDirectoryInfoResult ArchiveFileSystem::getArchivedDir
 			const stl::const_range<ArchivedFileLocationMap> range = stl::get_range(dirInfo->m_files, token, 0);
 			if (range.distance() >= 2)
 			{
-				ArchivedFileLocationMap::const_iterator rangeIt0;
-				ArchivedFileLocationMap::const_iterator rangeIt1;
-
-				if (overwrite)
-				{
-					rangeIt0 = range.begin;
-					rangeIt1 = std::next(rangeIt0);
-
-					DEBUG_LOG(("ArchiveFileSystem::loadIntoDirectoryTree - adding file %s, archived in %s, overwriting same file in %s",
-						it->str(),
-						rangeIt0->second->getName().str(),
-						rangeIt1->second->getName().str()
-					));
-				}
-				else
-				{
-					rangeIt1 = std::prev(range.end);
-					rangeIt0 = std::prev(rangeIt1);
-
-					DEBUG_LOG(("ArchiveFileSystem::loadIntoDirectoryTree - adding file %s, archived in %s, overwritten by same file in %s",
-						it->str(),
-						rangeIt1->second->getName().str(),
-						rangeIt0->second->getName().str()
-					));
-				}
+				DEBUG_LOG(("ArchiveFileSystem::loadIntoDirectoryTree - adding file %s, archived in %s, overwritten by same file in %s",
+					it->str(),
+					archiveFile->getName().str(),
+					range.begin->second->getName().str()
+				));
 			}
 			else
 			{

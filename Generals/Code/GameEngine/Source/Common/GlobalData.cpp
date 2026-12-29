@@ -649,6 +649,8 @@ GlobalData::GlobalData()
 	m_vTune = false;
 	m_checkForLeaks = TRUE;
 	m_benchmarkTimer = -1;
+	m_saveAtFrame = 0;
+	m_saveToFile = "commandline.sav";
 	m_allowUnselectableSelection = FALSE;
 	m_disableCameraFade = false;
 	m_disableScriptedInputDisabling = false;
@@ -1471,6 +1473,48 @@ static Bool isValidUserDataLeafName(const AsciiString& name)
 
 AsciiString GlobalData::BuildUserDataPath()
 {
+	// INI first, then registry, then the default
+	AsciiString path = BuildUserDataPathFromINI();
+	if (path.isEmpty())
+	{
+		path = BuildUserDataPathFromRegistry();
+	}
+	if (path.isEmpty())
+	{
+		path = getDefaultUserDataPath();
+	}
+
+	return path;
+}
+
+AsciiString GlobalData::BuildUserDataPathFromINI() const
+{
+	if (!isValidUserDataLeafName(m_userDataLeafName))
+	{
+		return AsciiString::TheEmptyString;
+	}
+
+	return BuildUserDataPath(m_userDataLeafName.str());
+}
+
+AsciiString GlobalData::BuildUserDataPathFromRegistry()
+{
+	AsciiString leafName;
+	if (!GetStringFromRegistry("", "UserDataLeafName", leafName) || !isValidUserDataLeafName(leafName))
+	{
+		return AsciiString::TheEmptyString;
+	}
+
+	return BuildUserDataPath(leafName.str());
+}
+
+AsciiString GlobalData::getDefaultUserDataPath()
+{
+	return BuildUserDataPath("Command and Conquer Generals Data");
+}
+
+AsciiString GlobalData::BuildUserDataPath(const char* leafName)
+{
 #if defined(_MSC_VER) && (_MSC_VER < 1300)
 	// VC6 lacks FOLDERID_Documents and KF_FLAG_DEFAULT
 	const GUID FOLDERID_Documents = { 0xFDD39AD0, 0x238F, 0x46AF, 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 };
@@ -1522,16 +1566,6 @@ AsciiString GlobalData::BuildUserDataPath()
 		// Now build the full path string
 		if (!myDocumentsDirectory.endsWith("\\"))
 			myDocumentsDirectory.concat('\\');
-
-		// INI first, then registry, then the default
-		AsciiString leafName = m_userDataLeafName;
-		if (!isValidUserDataLeafName(leafName))
-		{
-			if (!GetStringFromRegistry("", "UserDataLeafName", leafName) || !isValidUserDataLeafName(leafName))
-			{
-				leafName = "Command and Conquer Generals Data";
-			}
-		}
 
 		myDocumentsDirectory.concat(leafName);
 

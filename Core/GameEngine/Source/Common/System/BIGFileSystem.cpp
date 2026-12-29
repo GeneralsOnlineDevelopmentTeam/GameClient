@@ -94,6 +94,33 @@ void BIGFileSystem::init() {
 		return;
 	}
 
+	if (TheGlobalData != nullptr)
+	{
+		const std::vector<AsciiString>& modPaths = TheGlobalData->m_modPaths;
+		for (std::vector<AsciiString>::const_iterator it = modPaths.begin(); it != modPaths.end(); ++it)
+		{
+			if (isPathSeparator(it->back()))
+			{
+#if defined(GENONLINE)
+				if (!loadArchiveFilesFromDirectory(*it, "*.big", TRUE))
+#else
+				if (!loadArchiveFilesFromDirectory(*it, "*.big"))
+#endif
+				{
+					DEBUG_LOG(("Mod dir '%s' has no .big files.", it->str()));
+				}
+			}
+			else
+			{
+#if defined(GENONLINE)
+				loadArchiveFile(*it, getNextModPriority());
+#else
+				loadArchiveFile(*it);
+#endif
+			}
+		}
+	}
+
 	loadArchiveFilesFromDirectory("", "*.big");
 
 	// TheSuperHackers @feature CryoTheRenegade 17/10/2026 Load the -dataDir folders in the listed order.
@@ -279,7 +306,47 @@ void BIGFileSystem::closeAllArchiveFiles() {
 void BIGFileSystem::closeAllFiles() {
 }
 
-Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool overwrite) {
+#if defined(GENONLINE)
+Bool BIGFileSystem::loadArchiveFile(const AsciiString& filename, Int priority)
+#else
+Bool BIGFileSystem::loadArchiveFile(const AsciiString& filename)
+#endif
+{
+	// An archive that is already loaded is not opened again, which would replace and leak the loaded one.
+	if (m_archiveFileMap.find(filename) != m_archiveFileMap.end())
+		return FALSE;
+
+	ArchiveFile* archiveFile = openArchiveFile(filename.str());
+
+	if (archiveFile != nullptr)
+	{
+		DEBUG_LOG(("BIGFileSystem::loadArchiveFile - loading %s into the directory tree.", filename.str()));
+#if defined(GENONLINE)
+		loadIntoDirectoryTree(archiveFile, priority);
+#else
+		loadIntoDirectoryTree(archiveFile);
+#endif
+		m_archiveFileMap[filename] = archiveFile;
+		DEBUG_LOG(("BIGFileSystem::loadArchiveFile - %s inserted into the archive file map.", filename.str()));
+		return TRUE;
+	}
+
+	DEBUG_LOG(("BIGFileSystem::loadArchiveFile - could not openArchiveFile(%s)", filename.str()));
+	// GenOnline @bugfix bobtista 11/07/2026 A failed mount used to be
+	// skipped silently in release builds; every asset in the archive then
+	// stayed unavailable for the whole run. Say so where a release build
+	// can see it.
+	std::fprintf(stderr, "[ggc] ARCHIVE MOUNT FAILED, contents unavailable this run: %s\n", filename.str());
+	std::fflush(stderr);
+	return FALSE;
+}
+
+#if defined(GENONLINE)
+Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool mod)
+#else
+Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask)
+#endif
+{
 
 	// GenOnline @bugfix bobtista 30/07/2026 Normalize external archive
 	// roots before getFileListInDirectory concatenates the root and filename.
@@ -307,7 +374,7 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 	while (it != filenameList.end()) {
 #if defined(GENONLINE) && RTS_ZEROHOUR
 		// GenOnline @bugfix arcticdolphin 02/12/2026 ZH_Generals is mounted by init() only when it passes the Generals folder rule.
-		if (dir.isEmpty() && !overwrite && isGeneralsArchivePath(*it, FALSE)) {
+		if (dir.isEmpty() && isGeneralsArchivePath(*it, FALSE)) {
 			it++;
 			continue;
 		}
@@ -329,50 +396,27 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 			continue;
 		}
 
+		// A mod in the game folder keeps its mod priority and does not count as an archive of the game folder.
+		if (m_archiveFileMap.find(*it) != m_archiveFileMap.end()) {
+			it++;
+			continue;
+		}
+
 #if RTS_ZEROHOUR
 		const Bool zeroHour = TRUE;
 #else
 		const Bool zeroHour = FALSE;
 #endif
 		// The first scan is the game folder, the second one the Generals install: the retail archives are the bottom of the lookup
-		const Int priority = overwrite ? getNextModPriority() : getGameFolderArchivePriority((*it), dir.isNotEmpty(), zeroHour);
+		const Int priority = mod ? getNextModPriority() : getGameFolderArchivePriority((*it), dir.isNotEmpty(), zeroHour);
 		if (priority == ARCHIVE_PRIORITY_EXCLUDED) {
 			++excludedCount;
 			it++;
 			continue;
 		}
 
-#endif
-		// An archive that is already loaded is not opened again, which would replace and leak the loaded one.
-		// An overwrite still puts its files ahead of the files of the other archives.
-		ArchiveFileMap::iterator loaded = m_archiveFileMap.find(*it);
-		if (loaded != m_archiveFileMap.end()) {
-			if (overwrite) {
-#if defined(GENONLINE)
-				// GenOnline @fix arcticdolphin 15/12/2026 The directory tree takes the mod priority in place of the overwrite flag.
-				loadIntoDirectoryTree(loaded->second, priority);
-#else
-				loadIntoDirectoryTree(loaded->second, TRUE);
-#endif
-				actuallyAdded = TRUE;
-			}
-			it++;
-			continue;
-		}
-
-		ArchiveFile *archiveFile = openArchiveFile((*it).str());
-
-		if (archiveFile != nullptr) {
-			DEBUG_LOG(("BIGFileSystem::loadArchiveFilesFromDirectory - loading %s into the directory tree.", (*it).str()));
-#if defined(GENONLINE)
-			loadIntoDirectoryTree(archiveFile, priority);
-#else
-			loadIntoDirectoryTree(archiveFile, overwrite);
-#endif
-			m_archiveFileMap[(*it)] = archiveFile;
-			DEBUG_LOG(("BIGFileSystem::loadArchiveFilesFromDirectory - %s inserted into the archive file map.", (*it).str()));
+		if (loadArchiveFile(*it, priority)) {
 			actuallyAdded = TRUE;
-#if defined(GENONLINE)
 			if (priority >= ARCHIVE_PRIORITY_RETAIL) {
 				++retailMounted;
 				retailTier = getPriorityTierName(priority, zeroHour);
@@ -381,18 +425,13 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 				FileInfo fileInfo;
 				const unsigned long long size = TheLocalFileSystem->getFileInfo((*it), &fileInfo) ? (static_cast<unsigned long long>(fileInfo.sizeHigh) << 32) | fileInfo.sizeLow : 0;
 				archiveLines.push_back("  " + std::string((*it).str()) + " " + std::to_string(size) + " bytes, priority " + std::to_string(priority) + " (" + getPriorityTierName(priority, zeroHour) + "), "
-					+ std::to_string(archiveFile->getShadowedFiles()) + " files shadowed");
+					+ std::to_string(m_archiveFileMap[*it]->getShadowedFiles()) + " files shadowed");
 			}
+		}
+#else
+		if (loadArchiveFile(*it))
+			actuallyAdded = TRUE;
 #endif
-		}
-		else {
-			// GenOnline @bugfix bobtista 11/07/2026 A failed mount used to be
-			// skipped silently in release builds; every asset in the archive then
-			// stayed unavailable for the whole run. Say so where a release build
-			// can see it.
-			std::fprintf(stderr, "[ggc] ARCHIVE MOUNT FAILED, contents unavailable this run: %s\n", (*it).str());
-			std::fflush(stderr);
-		}
 
 		it++;
 	}
@@ -406,49 +445,20 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 	return actuallyAdded;
 }
 
+#if defined(GENONLINE)
 void BIGFileSystem::loadMods()
 {
-#if defined(GENONLINE)
 	const GenOnlineSettings& settings = GenOnlineServicesManager::Settings;
 	// The excludes take effect here and not at settings load, so the reads before loadMods, like GameData.ini, see the game folder and the retail archives in full.
 	applyDataExcludes(settings.Data_ExcludePaths());
 
-	// Order, highest first: loose files of the game folder, the GO menu layouts of the genonline_ data packs, -mod and -modDir, the BIGs of the game folders that are not retail (data.exclude removes some),
-	// the data packs of data.include or the baseline pack, the retail archives. The BIGs of the game folders were mounted by init().
+	// Order, highest first: loose files of the game folder, the GO menu layouts of the genonline_ data packs, -mod, the BIGs of the game folders that are not retail (data.exclude removes some),
+	// the data packs of data.include or the baseline pack, the retail archives. The BIGs of the game folders were mounted by init(), and so were the -mod archives.
 	for (const std::string& line : GenOnlineGameFolder::SelectionLog())
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "%s", line.c_str());
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "Generals data: %s", m_generalsBaseSource.isEmpty() ? "none" : m_generalsBaseSource.str());
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "Game folder archives above the data packs: %d", static_cast<int>(m_gameFolderArchives.size()));
 
 	mountDataPacks(settings.Data_HasInclude() ? &settings.Data_Include() : nullptr);
-#endif
-#if defined(GENONLINE)
-
-#endif
-	if (TheGlobalData->m_modBIG.isNotEmpty())
-	{
-		ArchiveFile *archiveFile = openArchiveFile(TheGlobalData->m_modBIG.str());
-
-		if (archiveFile != nullptr) {
-			DEBUG_LOG(("BIGFileSystem::loadMods - loading %s into the directory tree.", TheGlobalData->m_modBIG.str()));
-#if defined(GENONLINE)
-			loadIntoDirectoryTree(archiveFile, getNextModPriority());
-#else
-			loadIntoDirectoryTree(archiveFile, TRUE);
-#endif
-			m_archiveFileMap[TheGlobalData->m_modBIG] = archiveFile;
-			DEBUG_LOG(("BIGFileSystem::loadMods - %s inserted into the archive file map.", TheGlobalData->m_modBIG.str()));
-		}
-		else
-		{
-			DEBUG_LOG(("BIGFileSystem::loadMods - could not openArchiveFile(%s)", TheGlobalData->m_modBIG.str()));
-		}
-	}
-
-	if (TheGlobalData->m_modDir.isNotEmpty())
-	{
-		MAYBE_UNUSED Bool ret = loadArchiveFilesFromDirectory(TheGlobalData->m_modDir, "*.big", TRUE);
-		(void)ret;
-		DEBUG_ASSERTLOG(ret, ("loadArchiveFilesFromDirectory(%s) returned FALSE!", TheGlobalData->m_modDir.str()));
-	}
 }
+#endif

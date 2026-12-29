@@ -137,7 +137,7 @@ enum ArchivePriority
 {
 	ARCHIVE_PRIORITY_GENONLINE_GUI = -1000,	///< the GO menu layouts of the genonline_ data packs, above every archive, while in-game layouts stay in the data tier
 	ARCHIVE_PRIORITY_EXCLUDED = -1,			///< not mounted: a BIG of a game folder that matches data.exclude
-	ARCHIVE_PRIORITY_MOD = 0,						///< -mod and -modDir, 0 to 999, a later one is lower and wins
+	ARCHIVE_PRIORITY_MOD = 0,						///< -mod, 0 to 999, an earlier one is lower and wins
 	ARCHIVE_PRIORITY_GAME_FOLDER = 1000,	///< BIGs of the Zero Hour folder that are not retail, in name order
 	ARCHIVE_PRIORITY_GAME_FOLDER_GENERALS = 1100,	///< BIGs of the Generals data (ZH_Generals or the Generals install) that are not retail
 	ARCHIVE_PRIORITY_DATA = 100000,				///< the first data pack of data.include, ARCHIVE_PRIORITY_PACK_STRIDE more for each pack after it
@@ -190,9 +190,13 @@ public:
 	void					getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const; ///< search the given directory for files matching the searchName (egs. *.ini, *.rep).  Possibly search subdirectories.  Scans each Archive file.
 	Bool					getFileInfo(const AsciiString& filename, FileInfo *fileInfo, FileInstance instance = 0) const; ///< see FileSystem.h
 
-	virtual Bool	loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool overwrite = FALSE) = 0;
+#if defined(GENONLINE)
+	virtual Bool	loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask, Bool mod = FALSE) = 0;	///< mod mounts the archives at the -mod priority
 
-	virtual void loadMods() = 0;
+	virtual void loadMods() = 0;	///< applies data.exclude and mounts the data packs, init() mounts the -mod archives
+#else
+	virtual Bool	loadArchiveFilesFromDirectory(AsciiString dir, AsciiString fileMask) = 0;
+#endif
 
 #if defined(GENONLINE)
 	/// Parses a data pack path: "game:<path>", "user:<path>" or an absolute path. The data.include entries reach it as absolute paths, so the prefixes do not apply to them.
@@ -247,7 +251,7 @@ protected:
 #if defined(GENONLINE)
 	virtual void loadIntoDirectoryTree(ArchiveFile *archiveFile, Int priority = ARCHIVE_PRIORITY_RETAIL);	///< load the archive file's header information and apply it to the global archive directory tree. The lowest priority number wins, the first mounted wins on equal priority.
 
-	Int getNextModPriority() { return m_nextModPriority > ARCHIVE_PRIORITY_MOD ? m_nextModPriority-- : ARCHIVE_PRIORITY_MOD; }	///< -mod and -modDir: a later one wins
+	Int getNextModPriority() { return m_nextModPriority < ARCHIVE_PRIORITY_MOD + 999 ? m_nextModPriority++ : ARCHIVE_PRIORITY_MOD + 999; }	///< -mod: an earlier one wins
 	Int getGameFolderArchivePriority(const AsciiString& path, Bool generalsFolder, Bool zeroHour);	///< retail archives are the bottom, any other BIG of the game folders ranks above the data packs unless data.exclude matches it
 
 	void mountListedArchive(const ArchiveMountEntry& entry, Int priority, std::vector<AsciiString>* genOnlineArchives = nullptr);	///< the archives named genonline_ are listed in genOnlineArchives
@@ -255,14 +259,14 @@ protected:
 	void mountPackFolderFiles(const std::string& folder, Int priority);	///< mounts the loose files of a pack folder, every file that is not a BIG or GPK, at their paths in the folder
 	void removeUnmountedFiles(ArchivedDirectoryInfo& dirInfo, const std::vector<ArchiveFile*>& unmounted);	///< removes the files of unmounted archives from the lookup
 #else
-	virtual void loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool overwrite = FALSE);	///< load the archive file's header information and apply it to the global archive directory tree.
+	virtual void loadIntoDirectoryTree(ArchiveFile* archiveFile);	///< load the archive file's header information and apply it to the global archive directory tree.
 #endif
 
 	ArchiveFileMap m_archiveFileMap;
 #if defined(GENONLINE)
 	std::vector<AsciiString> m_gameFolderArchives;
 	AsciiString m_generalsBaseSource;	///< where the Generals data came from, for the log
-	Int m_nextModPriority = ARCHIVE_PRIORITY_MOD + 999;
+	Int m_nextModPriority = ARCHIVE_PRIORITY_MOD;
 	std::map<ArchiveFile*, AsciiString> m_packFolderArchives;	///< the loose files of a pack folder and that folder, opened from the folder
 	std::vector<ArchiveFile*> m_unmountedArchives;	///< game folder BIGs that data.exclude excludes after init mounted them, kept until shutdown
 	ArchiveFile* m_mapArchive = nullptr;	///< the archive of the loaded map
