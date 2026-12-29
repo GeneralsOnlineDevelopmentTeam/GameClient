@@ -136,8 +136,27 @@ CTFontRef Create_Apple_Font(const char *font_name, int point_size, bool is_bold)
 		nullptr,
 		kCTFontBoldTrait,
 		kCTFontBoldTrait);
+	// GenOnline @bugfix Okladnoj 22/12/2026 A family without a bold face, like Arial Unicode MS, keeps its regular face, which Store_GDI_Char emboldens as GDI does, so bold text still has its alternate Unicode font.
+	if (bold_font == nullptr) {
+		return base_font;
+	}
+
 	CFRelease(base_font);
 	return bold_font;
+}
+
+// GenOnline @bugfix Okladnoj 22/12/2026 GDI draws a bold face it has to simulate with its stems a whole pixel thicker at UI sizes, and by a twenty-fourth of the em past them.
+CGFloat Apple_Synthetic_Bold_Strength(CTFontRef font, bool is_bold)
+{
+	if (!is_bold) {
+		return 0.0;
+	}
+
+	if ((CTFontGetSymbolicTraits(font) & kCTFontBoldTrait) != 0) {
+		return 0.0;
+	}
+
+	return std::max<CGFloat>(1.0, CTFontGetSize(font) / 24.0);
 }
 }
 #endif
@@ -1850,14 +1869,18 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 	CGSize advance = CGSizeZero;
 	CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal, &glyph, &advance, 1);
 	CGRect bounds = CTFontGetBoundingRectsForGlyphs(font, kCTFontOrientationHorizontal, &glyph, nullptr, 1);
+	// GenOnline @bugfix Okladnoj 22/12/2026 A simulated bold glyph grows by its stroke on both sides and is a pixel wider apart, as with GDI.
+	const CGFloat bold_strength = Apple_Synthetic_Bold_Strength(font, IsBold);
+	const int bold_advance = bold_strength > 0.0 ? 1 : 0;
 
 	int left_pad = 0;
-	if (bounds.origin.x < 0.0) {
-		left_pad = static_cast<int>(std::ceil(-bounds.origin.x));
+	const CGFloat glyph_left = bounds.origin.x - bold_strength / 2.0;
+	if (glyph_left < 0.0) {
+		left_pad = static_cast<int>(std::ceil(-glyph_left));
 	}
-	int glyph_width = static_cast<int>(std::ceil(bounds.size.width)) + left_pad + PixelOverlap + 1;
+	int glyph_width = static_cast<int>(std::ceil(bounds.size.width + bold_strength)) + left_pad + PixelOverlap + 1;
 	// GenOnline @fix bobtista 07/12/2026 The advance is rounded to the nearest pixel, as GDI reports it, so text is as wide as on Windows.
-	int advance_width = static_cast<int>(std::lround(advance.width)) + PixelOverlap;
+	int advance_width = static_cast<int>(std::lround(advance.width)) + bold_advance + PixelOverlap;
 	int char_width = std::max(1, std::max(glyph_width, advance_width));
 	int bitmap_height = std::max(1, CharHeight);
 
@@ -1880,6 +1903,12 @@ FontCharsClass::Store_GDI_Char (WCHAR ch)
 		CGContextSetAllowsAntialiasing(context, true);
 		CGContextSetGrayFillColor(context, 1.0, 1.0);
 		CGContextSetTextMatrix(context, CGAffineTransformIdentity);
+		if (bold_strength > 0.0) {
+			CGContextSetGrayStrokeColor(context, 1.0, 1.0);
+			CGContextSetLineWidth(context, bold_strength);
+			CGContextSetLineJoin(context, kCGLineJoinRound);
+			CGContextSetTextDrawingMode(context, kCGTextFillStroke);
+		}
 		CGPoint glyph_position = CGPointMake(left_pad, std::max(1, bitmap_height - CharAscent));
 		CTFontDrawGlyphs(font, &glyph, &glyph_position, 1, context);
 		CGContextRelease(context);
