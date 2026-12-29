@@ -25,25 +25,27 @@ macro(genonline_generals_main_targets)
                     "$<TARGET_FILE_DIR:g_generals>/discord-rpc-LICENSE.txt"
             )
         endif()
+    endif()
 
-        if(EXISTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe")
-            # Sentry's crash daemon runs beside the game as CrashReportHandler.exe, the name InitSentry passes to sentry.
-            add_custom_command(TARGET g_generals POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe"
-                    "$<TARGET_FILE_DIR:g_generals>/CrashReportHandler.exe"
-            )
-        endif()
+    genonline_crash_daemon(generals_crash_daemon)
+    if(generals_crash_daemon)
+        # Sentry's crash daemon runs beside the game as CrashReportHandler, the name the crash report adapters pass to sentry.
+        add_custom_command(TARGET g_generals POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${generals_crash_daemon}"
+                "$<TARGET_FILE_DIR:g_generals>/CrashReportHandler${CMAKE_EXECUTABLE_SUFFIX}"
+        )
     endif()
 endmacro()
 
 macro(genonline_generals_install)
     if(RTS_INSTALL_PREFIX_GENERALS)
         rts_install_license_files(g_generals "${RTS_INSTALL_PREFIX_GENERALS}")
-        if(EXISTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe")
+        genonline_crash_daemon(generals_crash_daemon)
+        if(generals_crash_daemon)
             # sentry's native backend needs its crash daemon next to the game, see the post build step above.
-            install(PROGRAMS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/sentry-native/sentry-crash.exe"
-                DESTINATION "${RTS_INSTALL_PREFIX_GENERALS}" RENAME CrashReportHandler.exe)
+            install(PROGRAMS "${generals_crash_daemon}"
+                DESTINATION "${RTS_INSTALL_PREFIX_GENERALS}" RENAME "CrashReportHandler${CMAKE_EXECUTABLE_SUFFIX}")
         endif()
         if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
             # discord-rpc.dll is copied next to the build output by the post build step above.

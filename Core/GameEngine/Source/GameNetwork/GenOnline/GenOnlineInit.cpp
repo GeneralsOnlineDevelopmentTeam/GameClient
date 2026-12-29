@@ -38,6 +38,7 @@
 #include "GenOnlineCrashReportConfig.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #include "GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlers.h"
+#include "GameNetwork/GenOnline/GenOnlineCrashReports.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeRest.h"
 #include "gitinfo.h"
 
@@ -2138,11 +2139,6 @@ void GenOnlineServicesManager::Tick()
 
 // INT_MIN until InitSentry ran, then the sentry_init result
 static int s_sentryInitResult = INT_MIN;
-#if !defined(_WIN32)
-typedef LONG (*LPTOP_LEVEL_EXCEPTION_FILTER)(struct _EXCEPTION_POINTERS*);
-#endif
-// The Sentry exception filter, called by the game filter after the game writes its own dumps
-static LPTOP_LEVEL_EXCEPTION_FILTER s_sentryCrashFilter = nullptr;
 static Bool s_bSentryActive = FALSE;
 static const char* s_sentryOffReason = nullptr;
 
@@ -2160,11 +2156,13 @@ void GenOnlineServicesManager::InitSentry()
 		return;
 	}
 
-#if !defined(_WIN32)
-	// TODO: Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
-	s_sentryOffReason = "crash reports are not set up on this platform";
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
-#else
+	const char* unsupportedReason = GenOnlineCrashReports::UnsupportedReason();
+	if (unsupportedReason != nullptr)
+	{
+		s_sentryOffReason = unsupportedReason;
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
+		return;
+	}
 
 #if !_DEBUG
 	if (GENONLINE_SENTRY_DSN[0] == '\0')
@@ -2182,101 +2180,28 @@ void GenOnlineServicesManager::InitSentry()
 		return;
 	}
 
-	// game paths are in the process code page, sentry's char* API wants UTF-8, so hand it the wide path
-	std::wstring strDumpPath;
-	const std::wstring strRootPath = GenOnlineClientFile::RootFolder();
-	if (!strRootPath.empty())
-	{
-		strDumpPath = strRootPath + L"\\crashes\\";
+	GenOnlineCrashReports::Settings settings;
+	settings.dsn = GENONLINE_SENTRY_DSN;
+	settings.release = GetSentryRelease();
+	settings.environment = EnvironmentName();
 
-		std::error_code ec;
-		std::filesystem::create_directories(strDumpPath, ec);
-	}
-
-	sentry_options_t* options = sentry_options_new();
-
-	sentry_options_set_dsn(options, GENONLINE_SENTRY_DSN);
-	if (!strDumpPath.empty())
-	{
-		sentry_options_set_database_pathw(options, strDumpPath.c_str());
-	}
-
-	std::string strVersionStr = GetSentryRelease();
-	sentry_options_set_release(options, strVersionStr.c_str());
-
-	// The crash daemon waits this long for the crash report upload before it exits. The default two seconds is too short.
-	sentry_options_set_shutdown_timeout(options, 15000);
-
-	// The crash daemon walks the stacks itself and sends the event without a minidump. GlitchTip does not walk
-	// the stacks of a minidump or keep the file, and the game writes its own dumps anyway.
-	sentry_options_set_crash_reporting_mode(options, SENTRY_CRASH_REPORTING_MODE_NATIVE);
-
-	// The Sentry crash daemon ships as CrashReportHandler.exe beside the game. EAC lets a process whose name starts with CrashReport
-	// read the game after a crash.
-	wchar_t exePath[MAX_PATH] = {};
-	const DWORD exePathLen = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-	if (exePathLen > 0 && exePathLen < MAX_PATH)
-	{
-		std::wstring strHandlerPath(exePath, exePathLen);
-		const size_t slash = strHandlerPath.find_last_of(L"\\/");
-		if (slash != std::wstring::npos)
-		{
-			strHandlerPath.resize(slash + 1);
-			strHandlerPath += L"CrashReportHandler.exe";
-			sentry_options_set_handler_pathw(options, strHandlerPath.c_str());
-		}
-	}
-
-	sentry_options_set_environment(options, EnvironmentName());
-
-#if _DEBUG
-	sentry_options_set_debug(options, 1);
-	sentry_options_set_logger_level(options, SENTRY_LEVEL_DEBUG);
-
-	sentry_options_set_logger(options,	[](sentry_level_t level, const char* message, va_list args, void* userdata)
-	{
-			char buffer[1024];
-			va_start(args, message);
-			vsnprintf(buffer, 1024, message, args);
-			buffer[1024 - 1] = 0;
-			va_end(args);
-
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] %s", buffer);
-	}, nullptr);
-#endif
-
-	// fails as a whole when CrashReportHandler.exe is missing or older than this client
-	// sentry_init replaces the exception filter of the game, which writes the dumps and crash info
-	const LPTOP_LEVEL_EXCEPTION_FILTER gameCrashFilter = SetUnhandledExceptionFilter(nullptr);
-	SetUnhandledExceptionFilter(gameCrashFilter);
-	const int sentryInitResult = sentry_init(options);
+	const int sentryInitResult = GenOnlineCrashReports::Start(settings);
 	s_sentryInitResult = sentryInitResult;
 	s_bSentryActive = sentryInitResult == 0;
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Init %s (%d)", sentryInitResult == 0 ? "succeeded" : "FAILED", sentryInitResult);
 
-	// Put the game filter back on top so it hands each crash on to Sentry after writing its own dumps
-	if (gameCrashFilter != nullptr)
-	{
-		const LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter = SetUnhandledExceptionFilter(gameCrashFilter);
-		s_sentryCrashFilter = sentryCrashFilter != gameCrashFilter ? sentryCrashFilter : nullptr;
-	}
 	if (s_bSentryActive)
 	{
 #if defined(RTS_ZEROHOUR)
-		sentry_set_tag("game", "generalsmd");
+		GenOnlineCrashReports::SetTag("game", "generalsmd");
 #else
-		sentry_set_tag("game", "generals");
+		GenOnlineCrashReports::SetTag("game", "generals");
 #endif
-		const MemoryProtections protections = GetMemoryProtections();
-		sentry_set_tag("dep", protections.dep);
-		sentry_set_tag("bottom_up_aslr", protections.bottomUpAslr);
-		sentry_set_tag("cfg", protections.controlFlowGuard);
 	}
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Crash handling: %s", s_sentryCrashFilter != nullptr ? "game dumps, then Sentry" : "game dumps only");
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Crash handling: %s", GenOnlineCrashReports::CrashHandlingForLog());
 
 	// scope data set before sentry_init is dropped
 	UpdateSentryUser();
-#endif
 #endif
 }
 
@@ -2295,24 +2220,13 @@ void GenOnlineServicesManager::UpdateSentryUser()
 		userID = pAuthInterface->GetUserID();
 	}
 	std::string strUserID = std::format("{}", userID);
-
-#if !defined(__EMSCRIPTEN__)
-	sentry_set_tag("user_id", strUserID.c_str());
-#endif
+	GenOnlineCrashReports::SetTag("user_id", strUserID.c_str());
 }
 
 void GenOnlineServicesManager::ShutdownSentry()
 {
-	// The Sentry filter must not run once its daemon is gone, so later crashes only get the game dumps
-	s_sentryCrashFilter = nullptr;
-	if (!s_bSentryActive)
-	{
-		return;
-	}
 	s_bSentryActive = FALSE;
-#if !defined(__EMSCRIPTEN__)
-	sentry_close();
-#endif
+	GenOnlineCrashReports::Stop();
 }
 
 Bool GenOnlineServicesManager::IsSentryActive()
@@ -2322,47 +2236,16 @@ Bool GenOnlineServicesManager::IsSentryActive()
 
 Bool GenOnlineServicesManager::ForwardCrashToSentry(struct _EXCEPTION_POINTERS* exceptionInfo, LONG* result)
 {
-	const LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter = s_sentryCrashFilter;
-	if (sentryCrashFilter == nullptr)
-	{
-		return FALSE;
-	}
-	*result = sentryCrashFilter(exceptionInfo);
-	return TRUE;
-}
-
-// The exception code of a release crash in Sentry: 0xE0 marks it as raised by the game, then the letters RCR.
-static const DWORD ReleaseCrashExceptionCode = 0xE0524352;
-
-// Kept apart from the caller because a function with __try cannot hold objects that need unwinding.
-static void RaiseReleaseCrashForSentry(LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter)
-{
-#if !defined(_WIN32)
-	(void)sentryCrashFilter;
-#else
-	__try
-	{
-		RaiseException(ReleaseCrashExceptionCode, EXCEPTION_NONCONTINUABLE, 0, nullptr);
-	}
-	__except (sentryCrashFilter(GetExceptionInformation()), EXCEPTION_EXECUTE_HANDLER)
-	{
-	}
-#endif
+	return GenOnlineCrashReports::ForwardException(exceptionInfo, result) ? TRUE : FALSE;
 }
 
 void GenOnlineServicesManager::ReportReleaseCrashToSentry(const char* reason)
 {
-	const LPTOP_LEVEL_EXCEPTION_FILTER sentryCrashFilter = s_sentryCrashFilter;
-	if (sentryCrashFilter == nullptr || !s_bSentryActive)
+	if (!s_bSentryActive)
 	{
 		return;
 	}
-	// the crash daemon sends the scope as it stands when the filter runs, so the reason goes in first
-#if !defined(__EMSCRIPTEN__)
-	sentry_set_tag("crash_kind", "release_crash");
-	sentry_set_extra("release_crash_reason", sentry_value_new_string(reason != nullptr ? reason : ""));
-#endif
-	RaiseReleaseCrashForSentry(sentryCrashFilter);
+	GenOnlineCrashReports::ReportReleaseCrash(reason);
 }
 
 std::string GenOnlineServicesManager::GetSentryRelease()

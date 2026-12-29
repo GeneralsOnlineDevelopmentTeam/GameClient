@@ -140,6 +140,10 @@ jobs:
           stage="$RUNNER_TEMP/stage"
           mkdir -p "$stage/data"
           cp -p "$out"/genonline_zerohour "$out"/libSDL3.* "$out"/*.txt "$stage/"
+          # The build puts the crash daemon beside the game only where the crash report adapter runs one.
+          if [[ -f "$out/CrashReportHandler" ]]; then
+            cp -p "$out/CrashReportHandler" "$stage/"
+          fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             strip --strip-debug "$stage/genonline_zerohour"
           fi

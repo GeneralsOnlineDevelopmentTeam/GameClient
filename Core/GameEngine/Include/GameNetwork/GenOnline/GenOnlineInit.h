@@ -745,8 +745,9 @@ public:
 	// The unhandled exception filter of the game hands a crash on to the Sentry filter after writing its own dumps.
 	// Returns FALSE when there is no Sentry filter to hand it to, before InitSentry or after ShutdownSentry.
 	static Bool ForwardCrashToSentry(struct _EXCEPTION_POINTERS* exceptionInfo, LONG* result);
-	// A release crash ends the game without an unhandled exception. This hands it to the Sentry filter with its reason
-	// and returns once the crash daemon sent the report, or at once when there is no Sentry filter.
+	// A release crash ends the game without an unhandled exception. This hands it to the crash daemon with its reason
+	// and returns once the daemon sent the report, or the daemon ends the process after sending it. Returns at once when
+	// no daemon takes crashes.
 	static void ReportReleaseCrashToSentry(const char* reason);
 	static std::string GetSentryRelease();
 	static std::string GetSentryStatus();
