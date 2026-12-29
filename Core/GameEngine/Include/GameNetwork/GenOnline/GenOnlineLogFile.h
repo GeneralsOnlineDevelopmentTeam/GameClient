@@ -7,6 +7,7 @@
 #include <intrin.h>
 #else
 #include <chrono>
+#include <clocale>
 #include <ctime>
 #include <filesystem>
 #include <stdlib.h>
@@ -125,10 +126,11 @@ inline std::vector<std::string> GetSystemInfoLogLines()
 {
 	std::vector<std::string> lines;
 	const char* locale = getenv("LANG");
+	const char* characterLocale = setlocale(LC_CTYPE, nullptr);
 	lines.push_back("OS: " + GetOsVersionForLog());
 	lines.push_back("CPU: " + GetCpuBrandForLog());
 	lines.push_back("Physical RAM: " + GetPhysicalMemoryForLog());
-	lines.push_back("Locale: " + std::string(locale != nullptr ? locale : "unknown"));
+	lines.push_back("Locale: " + std::string(locale != nullptr ? locale : "unknown") + ", character locale " + std::string(characterLocale != nullptr ? characterLocale : "unknown"));
 	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());
 	return lines;
 }

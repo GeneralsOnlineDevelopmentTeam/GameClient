@@ -53,6 +53,7 @@
 #endif
 #if defined(GENONLINE)
 #include "../GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineCharacterLocale.h"
 #include "GameNetwork/GenOnline/GenOnlineClientFile.h"
 #endif
 #if defined(GENONLINE_WEB_BROWSER)
@@ -184,6 +185,10 @@ static LONG WINAPI SDL3UnhandledExceptionFilter( struct _EXCEPTION_POINTERS *e_i
 
 int main(int argc, char **argv)
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix Okladnoj 23/12/2026 The text formatting of the game, chat lines first, needs a character locale that encodes all of Unicode.
+	GenOnlineCharacterLocale::Apply();
+#endif
 #if !defined(_WIN32)
 	__argc = argc;
 	__argv = argv;
