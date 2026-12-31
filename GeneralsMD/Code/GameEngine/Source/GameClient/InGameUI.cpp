@@ -4295,11 +4295,18 @@ void InGameUI::postDraw()
 				// draw the text
 				m_uiMessages[ i ].displayString->draw( x, y, m_uiMessages[ i ].color, dropColor );
 #if defined(GENONLINE)
-				// the translated icon fills the indent at the start of a translated line
+				// the translated icon fills the room the mark keeps after the last word of a translated line
 				if( m_uiMessages[ i ].isTranslated )
 				{
 					if( GameFont *iconFont = m_uiMessages[ i ].displayString->getFont() )
-						GenOnlineDrawChatTranslatedIcon( x, y + 1, iconFont->height - 2, m_uiMessages[ i ].color );
+					{
+						Int textWidth = 0;
+						Int textHeight = 0;
+						m_uiMessages[ i ].displayString->getSize( &textWidth, &textHeight );
+						const Int iconSize = iconFont->height * 2 / 3;
+						const Color iconColor = ( m_uiMessages[ i ].color & 0x00FFFFFF ) | ( ( ( ( m_uiMessages[ i ].color >> 24 ) & 0xFF ) * 9 / 16 ) << 24 );
+						GenOnlineDrawChatTranslatedIcon( x + textWidth - iconSize, y + textHeight - iconFont->height + ( iconFont->height - iconSize ) / 2, iconSize, iconColor );
+					}
 				}
 				if( m_uiMessages[ i ].isChat && hoveredTranslation.isEmpty() )
 				{

@@ -310,11 +310,6 @@ void	Render2DClass::Internal_Add_Quad_HColors( unsigned long color1, unsigned lo
 
 
 #if defined(GENONLINE)
-static const int QUAD_VERTEX_COUNT = 4;
-static const int QUAD_INDEX_COUNT = 6;
-static const int TRI_VERTEX_COUNT = 3;
-static const int TRI_INDEX_COUNT = 3;
-
 // TheSuperHackers @fix arcticdolphin 12/10/2026 Render and reset when the next primitive would overflow the dynamic buffers.
 void	Render2DClass::Internal_Flush_If_Full( int vertex_count, int index_count )
 {
@@ -325,13 +320,13 @@ void	Render2DClass::Internal_Flush_If_Full( int vertex_count, int index_count )
 	}
 }
 
-void	Render2DClass::Internal_Add_Quad_Indicies( bool backfaced )
+void	Render2DClass::Internal_Add_Quad_Indices( bool backfaced )
 #else
 void	Render2DClass::Internal_Add_Quad_Indicies( int start_vert_index, bool backfaced )
 #endif
 {
 #if defined(GENONLINE)
-	Internal_Flush_If_Full( QUAD_VERTEX_COUNT, QUAD_INDEX_COUNT );
+	Internal_Flush_If_Full( 4, 6 );
 
 	int start_vert_index = Vertices.Count();
 
@@ -361,7 +356,7 @@ void	Render2DClass::Internal_Add_Quad_Indicies( int start_vert_index, bool backf
 void	Render2DClass::Add_Quad( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & v3, const RectClass & uv, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -373,7 +368,7 @@ void	Render2DClass::Add_Quad( const Vector2 & v0, const Vector2 & v1, const Vect
 void	Render2DClass::Add_Quad_Backfaced( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & v3, const RectClass & uv, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies( true );
+	Internal_Add_Quad_Indices( true );
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count(), true );
 #endif
@@ -385,7 +380,7 @@ void	Render2DClass::Add_Quad_Backfaced( const Vector2 & v0, const Vector2 & v1, 
 void	Render2DClass::Add_Quad_VGradient( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & v3, const RectClass & uv, unsigned long top_color, unsigned long bottom_color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -397,7 +392,7 @@ void	Render2DClass::Add_Quad_VGradient( const Vector2 & v0, const Vector2 & v1, 
 void	Render2DClass::Add_Quad_HGradient( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & v3, const RectClass & uv, unsigned long left_color, unsigned long right_color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -410,7 +405,7 @@ void	Render2DClass::Add_Quad_HGradient( const Vector2 & v0, const Vector2 & v1, 
 void	Render2DClass::Add_Quad_VGradient( const RectClass & screen, unsigned long top_color, unsigned long bottom_color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -422,7 +417,7 @@ void	Render2DClass::Add_Quad_VGradient( const RectClass & screen, unsigned long 
 void	Render2DClass::Add_Quad_HGradient( const RectClass & screen, unsigned long left_color, unsigned long right_color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -435,7 +430,7 @@ void	Render2DClass::Add_Quad_HGradient( const RectClass & screen, unsigned long 
 void	Render2DClass::Add_Quad( const RectClass & screen, const RectClass & uv, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -447,7 +442,7 @@ void	Render2DClass::Add_Quad( const RectClass & screen, const RectClass & uv, un
 void	Render2DClass::Add_Quad( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & v3, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -459,7 +454,7 @@ void	Render2DClass::Add_Quad( const Vector2 & v0, const Vector2 & v1, const Vect
 void	Render2DClass::Add_Quad( const RectClass & screen, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -474,7 +469,7 @@ void	Render2DClass::Add_Quad( const RectClass & screen, unsigned long color )
 void	Render2DClass::Add_Tri( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & uv0, const Vector2 & uv1, const Vector2 & uv2, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Flush_If_Full( TRI_VERTEX_COUNT, TRI_INDEX_COUNT );
+	Internal_Flush_If_Full( 3, 3 );
 
 #endif
 	int old_vert_count = Vertices.Count();
@@ -776,7 +771,7 @@ void	Render2DTextClass::Draw_Char( WCHAR ch, unsigned long color )
 		RectClass screen( Cursor.X, Cursor.Y, Cursor.X + Font->Char_Width(ch), Cursor.Y + char_height );
 
 #if defined(GENONLINE)
-		Internal_Add_Quad_Indicies();
+		Internal_Add_Quad_Indices();
 #else
 		Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif
@@ -838,7 +833,7 @@ void	Render2DTextClass::Draw_Text( const WCHAR * text, unsigned long color )
 void	Render2DTextClass::Draw_Block( const RectClass & screen, unsigned long color )
 {
 #if defined(GENONLINE)
-	Internal_Add_Quad_Indicies();
+	Internal_Add_Quad_Indices();
 #else
 	Internal_Add_Quad_Indicies( Vertices.Count() );
 #endif

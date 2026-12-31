@@ -487,8 +487,8 @@ bool MatchChatTranslatedLine(const UnicodeString& shownLine, UnicodeString& tran
 		return false;
 	}
 	const std::wstring line = shown.substr(0, shown.size() - written.size()) + from_utf8(GenOnlineRealtime::ChatTranslationStore::Plain(*translation));
-	translatedLine = GenOnlineTranslatedLineIndent();
-	translatedLine.concat(UnicodeString(line.c_str()));
+	translatedLine = UnicodeString(line.c_str());
+	translatedLine.concat(GenOnlineTranslatedLineMark());
 	return true;
 }
 

@@ -1954,9 +1954,12 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 	// A deleted message keeps its line and shows a placeholder instead of the content, and a translated one its English text.
 	if (message.IsDeleted() || line.translated)
 	{
-		// The translated icon draws in the indent at the start of the line.
-		UnicodeString shownStr = line.translated ? GenOnlineTranslatedLineIndent() : UnicodeString::TheEmptyString;
-		shownStr.concat(unicodeStr);
+		// The translated icon draws in the room the mark keeps at the end of the line.
+		UnicodeString shownStr = unicodeStr;
+		if (line.translated)
+		{
+			shownStr.concat(GenOnlineTranslatedLineMark());
+		}
 		if (m_OnChatMessageReplacedCallback != nullptr)
 		{
 			m_OnChatMessageReplacedCallback(shownStr, color, line.key);

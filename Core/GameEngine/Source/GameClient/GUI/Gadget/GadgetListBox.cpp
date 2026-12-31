@@ -220,6 +220,11 @@ static void doAudioFeedback(GameWindow *window)
 	}
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 20/12/2026 Rows are drawn this far below the list top, so clicks and hovers find the row from the same place.
+static const Int LISTBOX_TEXT_TOP = 4;
+#endif
+
 static Int getListboxEntryBasedOnCoord(GameWindow *window, Int x, Int y, Int &row, Int &column)
 {
 	Int pos;
@@ -232,6 +237,9 @@ static Int getListboxEntryBasedOnCoord(GameWindow *window, Int x, Int y, Int &ro
 	// Adjust for title if present
 	if( instData->getTextLength() )
 		winy += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+	winy += LISTBOX_TEXT_TOP;
+#endif
 
 	pos = -2;
 
@@ -984,6 +992,9 @@ WindowMsgHandledType GadgetListBoxInput( GameWindow *window, UnsignedInt msg,
 			// Adjust for title if present
 			if( instData->getTextLength() )
 				y += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+			y += LISTBOX_TEXT_TOP;
+#endif
 
 			list->selectPos = -2;
 
@@ -1066,6 +1077,9 @@ WindowMsgHandledType GadgetListBoxInput( GameWindow *window, UnsignedInt msg,
 			// Adjust for title if present
 			if( instData->getTextLength() )
 				y += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+			y += LISTBOX_TEXT_TOP;
+#endif
 
 			pos = -2;
 
@@ -1216,6 +1230,9 @@ WindowMsgHandledType GadgetListBoxMultiInput( GameWindow *window, UnsignedInt ms
 			// Adjust for title if present
 			if( instData->getTextLength() )
 				y += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+			y += LISTBOX_TEXT_TOP;
+#endif
 
 			for( i = 0; ; i++ )
 			{
@@ -1282,6 +1299,9 @@ WindowMsgHandledType GadgetListBoxMultiInput( GameWindow *window, UnsignedInt ms
 			// Adjust for title if present
 			if( instData->getTextLength() )
 				y += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+			y += LISTBOX_TEXT_TOP;
+#endif
 
 			for( i = 0; ; i++ )
 			{
@@ -1322,6 +1342,9 @@ WindowMsgHandledType GadgetListBoxMultiInput( GameWindow *window, UnsignedInt ms
 			// Adjust for title if present
 			if( instData->getTextLength() )
 				y += TheWindowManager->winFontHeight( instData->getFont() ) + 1;
+#if defined(GENONLINE)
+			y += LISTBOX_TEXT_TOP;
+#endif
 
 			pos = -2;
 
