@@ -1296,6 +1296,11 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_systemParticlesHead = m_systemParticlesTail = nullptr;
 
 	m_isFirstPos = true;
+#if defined(GENONLINE)
+	m_halfStepBurstLeft = -1;
+	// The first particle step finds out whether the parent is visible, and no half step emits before that.
+	m_isShroudedAtStep = TRUE;
+#endif
 	m_template = sysTemplate;
 	m_systemID = id;
 
@@ -2189,6 +2194,74 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 // ------------------------------------------------------------------------------------------------
 /** Update this particle system, potentially generating new particles */
 // ------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+void ParticleSystem::emitParticleBurst( Int count, ParticlePriorityType priority )
+{
+	for( Int i=0; i<count; i++ )
+	{
+		// generate this particle's unique attributes
+		const ParticleInfo *info = generateParticleInfo(i, count);
+		if (!m_isEmitAboveGroundOnly || (info->m_pos.z >= TheTerrainLogic->getGroundHeight(info->m_pos.x, info->m_pos.y)))
+		{
+			// actually create a particle
+			Particle *p = createParticle( info, priority );
+			if (p == nullptr)
+				continue;
+
+			if (m_attachedSystemName.isEmpty() == false)
+			{
+				const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( m_attachedSystemName );
+				ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( tmp, TRUE );
+				if (sys)
+				{
+					sys->setControlParticle( p );
+					p->controlParticleSystem( sys );
+				}
+			}
+
+			// create a slave particle, if necessary
+			if (m_slaveSystem)
+			{
+				ParticleInfo mergeInfo = ParticleSystem::mergeRelatedParticleSystems(this, m_slaveSystem, false);
+
+				// create slaved particle
+				m_slaveSystem->createParticle( &mergeInfo, priority );
+			}
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool ParticleSystem::emitsOnHalfSteps() const
+{
+	// Only a trail that moves with its parent object gains from the logic frame between two steps.
+	const Bool isAttached = m_attachedToDrawableID != INVALID_DRAWABLE_ID || m_attachedToObjectID != INVALID_ID;
+	return isAttached && m_controlParticle == nullptr && m_masterSystem == nullptr && !m_isOneShot;
+}
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystem::updateHalfStep()
+{
+	if (TheGlobalData->m_useFX == FALSE || !emitsOnHalfSteps())
+		return;
+
+	if (m_delayLeft || m_isDestroyed)
+		return;
+
+	// The next burst spreads over the travel since this logic frame, so a single puff sits one logic frame behind the parent.
+	updateTransform();
+
+	if (m_isStopped || m_isShroudedAtStep || m_burstDelayLeft != 0 || !(m_isForever || m_systemLifetimeLeft > 0))
+		return;
+
+	Int count = REAL_TO_INT(m_burstCount.getValue());
+	count *= m_countCoeff;
+	emitParticleBurst(count / 2, getPriority());
+	m_halfStepBurstLeft = count - count / 2;
+}
+
+#endif
+// ------------------------------------------------------------------------------------------------
 Bool ParticleSystem::update( Int localPlayerIndex  )
 {
 	if (TheGlobalData->m_useFX == FALSE)
@@ -2240,11 +2313,18 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 	// Update shrouding and drawable/object lifetime for the particle system
 	//
 	VisibilityState visibilityState = updateVisibility(localPlayerIndex);
+#if defined(GENONLINE)
+	m_isShroudedAtStep = visibilityState.isShrouded;
+#endif
 
 	//
 	// Update position and rotation of the particle system
 	//
 	updateTransform();
+#if defined(GENONLINE)
+	const Int halfStepBurstLeft = m_halfStepBurstLeft;
+	m_halfStepBurstLeft = -1;
+#endif
 
 	//
 	// Generate new particles if the system hasn't been 'stopped' or 'destroyed'
@@ -2265,6 +2345,14 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 
 					count *= m_countCoeff;
 
+#if defined(GENONLINE)
+					// The half step already chose the size of this burst and emitted its first half.
+					if (halfStepBurstLeft >= 0)
+					{
+						count = halfStepBurstLeft;
+					}
+					emitParticleBurst(count, priority);
+#else
 					for( Int i=0; i<count; i++ )
 					{
 						// generate this particle's unique attributes
@@ -2298,6 +2386,7 @@ Bool ParticleSystem::update( Int localPlayerIndex  )
 						}
 					}
 
+#endif
 					// compute next burst delay
 					m_burstDelayLeft = (UnsignedInt)m_burstDelay.getValue();
 					m_burstDelayLeft *= m_delayCoeff;
@@ -3293,6 +3382,7 @@ ParticleSystemManager::ParticleSystemManager()
 	m_particleBaseFrame = 0;
 	m_hasParticleBaseFrame = FALSE;
 	m_skippedBaseFrames = 0;
+	m_tookHalfStep = FALSE;
 #endif
 
 	m_particleCount = 0;
@@ -3385,6 +3475,7 @@ void ParticleSystemManager::reset()
 	m_particleBaseFrame = 0;
 	m_hasParticleBaseFrame = FALSE;
 	m_skippedBaseFrames = 0;
+	m_tookHalfStep = FALSE;
 #endif
 
 	// leave templates as-is
@@ -3402,15 +3493,33 @@ void ParticleSystemManager::update()
 	const UnsignedInt baseFrame = TheGameLogic->getFrame() / LOGICFRAMES_PER_BASEFRAME;
 	if (m_hasParticleBaseFrame && baseFrame == m_particleBaseFrame)
 	{
+		// GenOnline @bugfix arcticdolphin 19/12/2026 Attached trails emit half a burst at the logic frame between two steps, so the trail head stays on a fast missile.
+		if (!m_tookHalfStep && TheGameLogic->getFrame() % LOGICFRAMES_PER_BASEFRAME != 0)
+		{
+			m_tookHalfStep = TRUE;
+			// Particles born now must not integrate the time before their birth.
+			drawUpToPhase((Real)(TheGameLogic->getFrame() % LOGICFRAMES_PER_BASEFRAME) / LOGICFRAMES_PER_BASEFRAME);
+			for (ParticleSystem *sys : m_allParticleSystemList)
+			{
+				sys->updateHalfStep();
+			}
+		}
 		return;
 	}
+	m_tookHalfStep = FALSE;
 	// GenOnline @bugfix arcticdolphin 10/12/2026 Base frames the logic ran ahead during catch up are not particle steps, so ages skip them.
+	// GenOnline @bugfix arcticdolphin 19/12/2026 A drawn frame that catches up two base frames steps the particles twice, so explosions do not halt for a step.
+	UnsignedInt steps = 1;
 	if (m_hasParticleBaseFrame && baseFrame > m_particleBaseFrame + 1)
 	{
-		m_skippedBaseFrames += baseFrame - m_particleBaseFrame - 1;
+		const UnsignedInt maxSteps = 2;
+		steps = std::min<UnsignedInt>(baseFrame - m_particleBaseFrame, maxSteps);
+		m_skippedBaseFrames += baseFrame - m_particleBaseFrame - steps;
 	}
-	m_particleBaseFrame = baseFrame;
 	m_hasParticleBaseFrame = TRUE;
+	for (UnsignedInt step = steps; step > 0; --step)
+	{
+		m_particleBaseFrame = baseFrame + 1 - step;
 #endif
 #if defined(GENONLINE)
 
@@ -3432,6 +3541,9 @@ void ParticleSystemManager::update()
 			deleteInstance(sys);
 		}
 	}
+#if defined(GENONLINE)
+	}
+#endif
 
 #if defined(GENONLINE)
 	const Bool drawSmudge = TheSmudgeManager && TheSmudgeManager->getHardwareSupport() && TheGlobalData->drawsHeatEffects();
@@ -3498,6 +3610,12 @@ void ParticleSystemManager::draw()
 #else
 	const Real logicFramePhase = TheFramePacer->getLogicFramePhase();
 #endif
+	drawUpToPhase(logicFramePhase);
+}
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemManager::drawUpToPhase( Real logicFramePhase )
+{
 	if (logicFramePhase > m_drawnLogicFramePhase)
 	{
 		const Real timeScale = logicFramePhase - m_drawnLogicFramePhase;

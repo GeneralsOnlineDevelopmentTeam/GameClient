@@ -130,4 +130,7 @@ protected:
 	//
 	Bool m_reconstructViewBox;										///< true when we need to reconstruct the box
 	ICoord2D m_viewBox[ 4 ];											///< radar cell points for the 4 corners of view box
+#if defined(GENONLINE)
+	UnsignedInt m_lastOverlayStep;								///< refresh step of the logic frame the overlay was last drawn for
+#endif
 };
