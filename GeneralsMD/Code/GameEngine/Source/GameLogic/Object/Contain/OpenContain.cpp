@@ -198,7 +198,13 @@ void OpenContain::containReactToTransformChange()
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime OpenContain::update()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame before the objects, so the entering player stays until the scripts have run after the entry.
+	if (TheGameLogic->IsBaseFrame())
+		m_playerEnteredMask = 0;
+#else
 	m_playerEnteredMask = 0;
+#endif
 
 	// we need to monitor changes in the art and position
 	monitorConditionChanges();

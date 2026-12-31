@@ -2004,7 +2004,12 @@ Bool ScriptConditions::evaluateUnitHasEmptied(Parameter *pUnitParm)
 		return false;
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so the previous evaluation is one base frame ago.
+	if (stats->m_frameNumber + LOGICFRAMES_PER_BASEFRAME == frameNum) {
+#else
 	if (stats->m_frameNumber == frameNum - 1) {
+#endif
 		if (stats->m_unitCount > 0 && numPeeps == 0) {
 			// don't actually update the info on this round, because we want to make sure that
 			// multiple calls to this in the same frame actually work.

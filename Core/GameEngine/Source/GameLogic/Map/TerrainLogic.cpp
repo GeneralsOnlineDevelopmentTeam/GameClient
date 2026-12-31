@@ -1061,7 +1061,13 @@ void TerrainLogic::update()
 {
 
 	// bridge damage states have not changed this frame now
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame before the terrain, so the bridge change stays until the scripts have run after it.
+	if (TheGameLogic->IsBaseFrame())
+		m_bridgeDamageStatesChanged = false;
+#else
 	m_bridgeDamageStatesChanged = false;
+#endif
 
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 13/12/2026 Aircraft stay inside the playable area of a map.

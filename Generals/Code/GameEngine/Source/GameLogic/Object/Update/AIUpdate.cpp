@@ -1061,7 +1061,13 @@ UpdateSleepTime AIUpdateInterface::update()
 
 	m_isInUpdate = TRUE;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame before the objects, so the completed waypoint stays until the scripts have run after it.
+	if (TheGameLogic->IsBaseFrame())
+		m_completedWaypoint = nullptr;
+#else
 	m_completedWaypoint = nullptr; // Reset so state machine update can set it if we just completed the path.
+#endif
 
 	// assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
 	UpdateSleepTime subMachineSleep = UPDATE_SLEEP_FOREVER;

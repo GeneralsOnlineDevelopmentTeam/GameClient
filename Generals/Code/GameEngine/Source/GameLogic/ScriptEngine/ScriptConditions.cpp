@@ -460,7 +460,12 @@ Bool ScriptConditions::evaluatePlayerHasUnitTypeInArea(Condition *pCondition, Pa
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+	if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME >= TheGameLogic->getFrame()) {
+#else
 	if (TheScriptEngine->getFrameObjectCountChanged()+1 >= TheGameLogic->getFrame()) {
+#endif
 		anyChanges = true; // Objects were added/deleted last frame, so count could have changed.  jba.
 	}
 
@@ -552,7 +557,12 @@ Bool ScriptConditions::evaluatePlayerHasUnitKindInArea(Condition *pCondition, Pa
 			}
 		}
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+	if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME >= TheGameLogic->getFrame()) {
+#else
 	if (TheScriptEngine->getFrameObjectCountChanged()+1 >= TheGameLogic->getFrame()) {
+#endif
 		anyChanges = true; // Objects were added/deleted last frame, so count could have changed.  jba.
 	}
 	if (!anyChanges) {
@@ -831,7 +841,12 @@ Bool ScriptConditions::evaluateBuiltByPlayer(Condition *pCondition, Parameter* p
 {
 	if (pCondition->getCustomData()!=0) {
 		// We have a cached value.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+		if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME < TheGameLogic->getFrame()) {
+#else
 		if (TheScriptEngine->getFrameObjectCountChanged()+1 < TheGameLogic->getFrame()) {
+#endif
 			// object count hasn't changed recently.  Use cached value.
 			if (pCondition->getCustomData()==1) return true;
 			if (pCondition->getCustomData()==-1) return false;
@@ -1366,7 +1381,12 @@ Bool ScriptConditions::evaluateNamedSelected(Condition *pCondition, Parameter *p
 	if (pCondition->getCustomData() == 0) anyChanges = true;
 
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+	if (TheInGameUI->getFrameSelectionChanged() + LOGICFRAMES_PER_BASEFRAME >= TheGameLogic->getFrame()) {
+#else
 	if (TheInGameUI->getFrameSelectionChanged()+1 >= TheGameLogic->getFrame()) {
+#endif
 		anyChanges = true; // Objects were selected last frame, so count could have changed.  jba.
 	}
 	if (!anyChanges) {
@@ -1716,7 +1736,12 @@ Bool ScriptConditions::evaluatePlayerUnitCondition(Condition *pCondition, Parame
 {
 	if (pCondition->getCustomData()!=0) {
 		// We have a cached value.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+		if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME < TheGameLogic->getFrame()) {
+#else
 		if (TheScriptEngine->getFrameObjectCountChanged()+1 < TheGameLogic->getFrame()) {
+#endif
 			// object count hasn't changed recently.  Use cached value.
 			if (pCondition->getCustomData()==1) return true;
 			if (pCondition->getCustomData()==-1) return false;
@@ -1911,7 +1936,12 @@ Bool ScriptConditions::evaluateUnitHasEmptied(Parameter *pUnitParm)
 		return false;
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so the previous evaluation is one base frame ago.
+	if (stats->m_frameNumber + LOGICFRAMES_PER_BASEFRAME == frameNum) {
+#else
 	if (stats->m_frameNumber == frameNum - 1) {
+#endif
 		if (stats->m_unitCount > 0 && numPeeps == 0) {
 			// don't actually update the info on this round, because we want to make sure that
 			// multiple calls to this in the same frame actually work.
@@ -2051,7 +2081,12 @@ Bool ScriptConditions::evaluateSkirmishValueInArea(Condition *pCondition, Parame
 			}
 		}
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+	if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME >= TheGameLogic->getFrame()) {
+#else
 	if (TheScriptEngine->getFrameObjectCountChanged()+1 >= TheGameLogic->getFrame()) {
+#endif
 		anyChanges = true; // Objects were added/deleted last frame, so count could have changed.  jba.
 	}
 	if (!anyChanges) {
@@ -2445,7 +2480,12 @@ Bool ScriptConditions::evaluateSkirmishPlayerHasUnitsInArea(Condition *pConditio
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run once per base frame, so a change since the previous evaluation is up to one base frame old.
+	if (TheScriptEngine->getFrameObjectCountChanged() + LOGICFRAMES_PER_BASEFRAME >= TheGameLogic->getFrame()) {
+#else
 	if (TheScriptEngine->getFrameObjectCountChanged()+1 >= TheGameLogic->getFrame()) {
+#endif
 		anyChanges = true; // Objects were added/deleted last frame, so count could have changed.  jba.
 	}
 
@@ -2482,7 +2522,12 @@ Bool ScriptConditions::evaluateSkirmishPlayerHasUnitsInArea(Condition *pConditio
 Bool ScriptConditions::evaluateSkirmishSupplySourceSafe(Condition *pCondition, Parameter *pSkirmishPlayerParm, Parameter *pMinSupplyAmount )
 {
 	// Trigger every 32 frames on the 31st frame. jba.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 18/12/2026 The scripts run only on even frames, so the check counts base frames to keep the retail period.
+	Bool anyChanges = ((TheGameLogic->getFrame() / LOGICFRAMES_PER_BASEFRAME) & 0x1F) == 0x1F;
+#else
 	Bool anyChanges = (TheGameLogic->getFrame() & 0x1F) == 0x1F;
+#endif
 	if (!anyChanges) {
 		if (pCondition->getCustomData()==-1) return false;
 		if (pCondition->getCustomData()==1) return true;
