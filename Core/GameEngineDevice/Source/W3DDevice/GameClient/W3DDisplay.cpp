@@ -112,6 +112,7 @@ static void drawFramerateBar();
 #if defined(GENONLINE)
 #include "WW3D2/dx8wrapper.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "W3DDevice/GameClient/GenOnlineW3DAssetFiles.h"
 #include "Common/GameEngine.h"
 #endif
 #include "WWLib/TARGA.h"
@@ -1238,6 +1239,9 @@ void W3DDisplay::init()
 
 	// init the Westwood math library
 	WWMath::Init();
+#if defined(GENONLINE)
+	GenOnlineRegisterW3DAssetFiles();
+#endif
 
 	if (!TheGlobalData->m_headless)
 	{

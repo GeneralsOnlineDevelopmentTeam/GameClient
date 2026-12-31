@@ -41,6 +41,7 @@
 #include "Common/GameEngine.h"
 #if defined(GENONLINE)
 #include "Common/ExceptionDetails.h"
+#include "GameClient/GenOnlineAssetWarmer.h"
 #endif
 #include "Common/INI.h"
 #include "Common/INIException.h"
@@ -926,6 +927,8 @@ void GameEngine::update()
 #if defined(GENONLINE)
 
 			GetOnlineGameHooks()->onEngineUpdate();
+			// GenOnline @performance arcticdolphin 17/12/2026 Models load between logic frames, so the first object of a type does not stall the logic frame.
+			GenOnlineAssetWarmer::update();
 #endif
 		}
 #if defined(GENONLINE)

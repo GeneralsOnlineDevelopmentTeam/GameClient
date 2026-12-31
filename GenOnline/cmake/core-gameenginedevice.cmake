@@ -8,6 +8,11 @@ list(REMOVE_ITEM GAMEENGINEDEVICE_SRC
     Source/VideoDevice/Bink/BinkVideoPlayer.cpp
 )
 
+list(APPEND GAMEENGINEDEVICE_SRC
+    Include/W3DDevice/GameClient/GenOnlineW3DAssetFiles.h
+    Source/W3DDevice/GameClient/GenOnlineW3DAssetFiles.cpp
+)
+
 if(RTS_NEEDS_LEGACY_MEDIA)
     target_sources(corei_gameenginedevice_private INTERFACE
         Include/MilesAudioDevice/MilesAudioManager.h

@@ -54,6 +54,7 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #if defined(GENONLINE)
 #include "Common/LocalApiLive.h"
+#include "GameClient/GenOnlineAssetWarmer.h"
 #endif
 #include "GameLogic/Object.h"
 #include "GameLogic/ScriptEngine.h"
@@ -430,6 +431,11 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 
 	// tie to the end of the production queue
 	addToProductionQueue( production );
+
+#if defined(GENONLINE)
+	// GenOnline @performance arcticdolphin 17/12/2026 The models of a queued unit load while it is built, so its first object does not stall the logic frame.
+	GenOnlineAssetWarmer::request( unitType );
+#endif
 
 	return TRUE;  // unit queued
 
