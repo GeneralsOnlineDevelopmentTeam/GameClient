@@ -7,5 +7,4 @@ endmacro()
 
 cmake_language(DEFER CALL genonline_generals_gameengine_targets)
 
-add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 add_compile_definitions(GENONLINE)

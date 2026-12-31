@@ -1,0 +1,22 @@
+--- a/rtc_base/physical_socket_server.cc
++++ b/rtc_base/physical_socket_server.cc
+@@ -1575,6 +1575,9 @@
+       // set. This must be deferred to prevent invalidating the iterator.
+       processing_dispatchers_ = true;
+       for (Dispatcher* disp : dispatchers_) {
++        // A dispatcher removed by an earlier one in this pass may already be deleted.
++        if (pending_remove_dispatchers_.count(disp) != 0)
++          continue;
+         if (!process_io && (disp != signal_wakeup_))
+           continue;
+         SOCKET s = disp->GetSocket();
+@@ -1633,6 +1636,9 @@
+       } else if (process_io) {
+         processing_dispatchers_ = true;
+         for (Dispatcher* disp : dispatchers_) {
++          // A dispatcher removed by an earlier one in this pass may already be deleted.
++          if (pending_remove_dispatchers_.count(disp) != 0)
++            continue;
+           SOCKET s = disp->GetSocket();
+           if (s == INVALID_SOCKET)
+             continue;

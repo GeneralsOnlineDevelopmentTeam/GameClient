@@ -12,8 +12,7 @@
 
 #include <windows.h>
 #if defined(_WIN32)
-#include <bcrypt.h>
-#pragma comment(lib, "bcrypt.lib")
+#include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
 #else
 #include <openssl/sha.h>
 #endif
@@ -125,11 +124,12 @@ namespace GenOnlineContentTables
 	std::string ProbeDigest(const std::string& nonce, const std::string& canonicalBytes)
 	{
 		const std::string data = nonce + canonicalBytes;
-		unsigned char digest[32];
+		std::array<uint8_t, 32> digest;
 #if !defined(_WIN32)
-		SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest);
+		SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest.data());
 #else
-		if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)data.data(), static_cast<ULONG>(data.size()), digest, sizeof(digest))))
+		// BCryptHash needs Windows 10, the platform hash runs on Windows 7.
+		if (!GenOnlinePluginPlatform::ComputeSha256OfData(data.data(), data.size(), digest))
 		{
 			return std::string();
 		}

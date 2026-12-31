@@ -17,4 +17,18 @@ TEST(GenOnlineLogFile, SessionHeaderNamesTheMemoryProtections)
 	const std::string expected = std::string("Memory protection: DEP ") + protections.dep + ", bottom-up ASLR " + protections.bottomUpAslr + ", CFG " + protections.controlFlowGuard;
 	EXPECT_EQ(1, std::count(lines.begin(), lines.end(), expected));
 }
+
+TEST(GenOnlineLogFile, BottomUpAslrIsOnlyEnabledWhenReadableAndOff)
+{
+	EXPECT_TRUE(ShouldEnableBottomUpAslr(true, false));
+	EXPECT_FALSE(ShouldEnableBottomUpAslr(true, true));
+	EXPECT_FALSE(ShouldEnableBottomUpAslr(false, false));
+	EXPECT_FALSE(ShouldEnableBottomUpAslr(false, true));
+}
+
+TEST(GenOnlineLogFile, SessionHeaderNamesTheAslrEnforcement)
+{
+	const std::vector<std::string> lines = GetSystemInfoLogLines();
+	EXPECT_EQ(1, std::count(lines.begin(), lines.end(), "ASLR enforcement: " + BottomUpAslrEnforcementForLog()));
+}
 #endif

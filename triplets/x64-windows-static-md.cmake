@@ -27,3 +27,8 @@ endif()
 if(PORT STREQUAL "gamenetworkingsockets")
     set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DProtobuf_USE_STATIC_LIBS=ON)
 endif()
+
+# sentry-native uses WaitOnAddress when built for Windows 8 or later, which stops the game from starting on Windows 7.
+if(PORT STREQUAL "sentry-native")
+    set(VCPKG_CMAKE_SYSTEM_VERSION 6.1)
+endif()

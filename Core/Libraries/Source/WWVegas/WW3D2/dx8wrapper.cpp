@@ -2284,6 +2284,17 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 		}
 
 		DX8_RECORD_DX8_CALLS();
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 28/12/2026 The log shows each change of the present result, because an occluded or rejected frame leaves the screen black without any other trace.
+		static HRESULT lastPresentResult = D3D_OK;
+		static unsigned presentResultChanges = 0;
+		if (hr != lastPresentResult) {
+			lastPresentResult = hr;
+			if (GenOnlineD3D8To9ShouldLogFailure(++presentResultChanges)) {
+				GenOnline_Log("[RENDER] the present result changed to hr=0x%08lX (%u changes so far)", static_cast<unsigned long>(hr), presentResultChanges);
+			}
+		}
+#endif
 
 		if (SUCCEEDED(hr)) {
 #ifdef EXTENDED_STATS

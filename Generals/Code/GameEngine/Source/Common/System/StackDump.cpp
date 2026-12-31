@@ -33,18 +33,62 @@
 
 #include "DbgHelpLoader.h"
 
+// GenOnline @bugfix arcticdolphin 12/12/2026 RtlCaptureContext reads the frame of its caller through ebp on x86, so each
+// function that calls it keeps its frame pointer and is NOINLINE because an inlined copy loses this setting.
+#if defined(_MSC_VER) && defined(_M_IX86)
+#pragma optimize("y", off)
+#endif
+
+// GenOnline @bugfix arcticdolphin 12/12/2026 On x86 RtlCaptureContext returns the context one frame above the function that
+// calls it, so the walk already leaves out one frame.
+#if defined(_M_IX86) || defined(__i386__)
+static const unsigned int CAPTURED_CONTEXT_SKIPPED_FRAMES = 1;
+#else
+static const unsigned int CAPTURED_CONTEXT_SKIPPED_FRAMES = 0;
+#endif
+
 //*****************************************************************************
 //	Prototypes
 //*****************************************************************************
 BOOL InitSymbolInfo();
-void MakeStackTrace(DWORD myeip,DWORD myesp,DWORD myebp, int skipFrames, void (*callback)(const char*));
+void MakeStackTrace(CONTEXT& context, int skipFrames, void (*callback)(const char*));
 void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* linenumber, unsigned int* address);
 void WriteStackLine(void*address, void (*callback)(const char*));
 
-//*****************************************************************************
-//	Mis-named globals :-)
-//*****************************************************************************
-static CONTEXT gsContext;
+// GenOnline @feature bobtista 11/06/2026 Walk the stack with the 64-bit DbgHelp API
+// (StackWalk64 + STACKFRAME64) instead of the legacy 32-bit STACKFRAME so addresses are not
+// truncated on the x64 build. The image machine type selects the unwinder; on x86 this is
+// fully equivalent to the old IMAGE_FILE_MACHINE_I386 walk.
+static DWORD getStackWalkMachineType()
+{
+#if defined(_M_X64) || defined(__x86_64__)
+	return IMAGE_FILE_MACHINE_AMD64;
+#elif defined(_M_IX86) || defined(__i386__)
+	return IMAGE_FILE_MACHINE_I386;
+#else
+	#error "Unsupported architecture for stack walking"
+#endif
+}
+
+// Seed a STACKFRAME64 with the program counter, stack and frame pointers from a captured CONTEXT.
+static void initStackFrame64(STACKFRAME64& frame, const CONTEXT& context)
+{
+	memset(&frame, 0, sizeof(frame));
+	frame.AddrPC.Mode = AddrModeFlat;
+	frame.AddrStack.Mode = AddrModeFlat;
+	frame.AddrFrame.Mode = AddrModeFlat;
+#if defined(_M_X64) || defined(__x86_64__)
+	frame.AddrPC.Offset = context.Rip;
+	frame.AddrStack.Offset = context.Rsp;
+	frame.AddrFrame.Offset = context.Rbp;
+#elif defined(_M_IX86) || defined(__i386__)
+	frame.AddrPC.Offset = context.Eip;
+	frame.AddrStack.Offset = context.Esp;
+	frame.AddrFrame.Offset = context.Ebp;
+#else
+	#error "Unsupported architecture for stack walking"
+#endif
+}
 
 
 //*****************************************************************************
@@ -57,7 +101,7 @@ void StackDumpDefaultHandler(const char*line)
 
 //*****************************************************************************
 //*****************************************************************************
-void StackDump(void (*callback)(const char*))
+NOINLINE void StackDump(void (*callback)(const char*))
 {
 	if (callback == nullptr)
 	{
@@ -67,36 +111,10 @@ void StackDump(void (*callback)(const char*))
 	if (!InitSymbolInfo())
 		return;
 
-	DWORD myeip,myesp,myebp;
+	CONTEXT context;
+	RtlCaptureContext(&context);
 
-#if defined(_MSC_VER)
-__asm
-{
-MYEIP1:
- mov eax, MYEIP1
- mov dword ptr [myeip] , eax
- mov eax, esp
- mov dword ptr [myesp] , eax
- mov eax, ebp
- mov dword ptr [myebp] , eax
-}
-#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(_M_IX86))
-	// GCC/Clang inline assembly for x86-32
-	__asm__ __volatile__(
-		"call 1f\n\t"
-		"1: pop %0\n\t"
-		"mov %%esp, %1\n\t"
-		"mov %%ebp, %2"
-		: "=r"(myeip), "=r"(myesp), "=r"(myebp)
-		:
-		: "memory"
-	);
-#else
-	#error "Unsupported compiler or architecture for register capture"
-#endif
-
-
-	MakeStackTrace(myeip,myesp,myebp, 2, callback);
+	MakeStackTrace(context, 2 - CAPTURED_CONTEXT_SKIPPED_FRAMES, callback);
 }
 
 
@@ -112,7 +130,20 @@ void StackDumpFromContext(DWORD eip,DWORD esp,DWORD ebp, void (*callback)(const 
 	if (!InitSymbolInfo())
 		return;
 
-	MakeStackTrace(eip,esp,ebp, 0,  callback);
+	CONTEXT context;
+	memset(&context, 0, sizeof(context));
+	context.ContextFlags = CONTEXT_FULL;
+#if defined(_M_X64) || defined(__x86_64__)
+	context.Rip = eip;
+	context.Rsp = esp;
+	context.Rbp = ebp;
+#elif defined(_M_IX86) || defined(__i386__)
+	context.Eip = eip;
+	context.Esp = esp;
+	context.Ebp = ebp;
+#endif
+
+	MakeStackTrace(context, 0, callback);
 }
 
 
@@ -155,7 +186,7 @@ BOOL InitSymbolInfo()
 	{
 		// regenerate the name of the app
 		::GetModuleFileName(nullptr, pathname, _MAX_PATH);
-		if(DbgHelp::SymLoadModule(process, nullptr, pathname, nullptr, 0, 0))
+		if(DbgHelp::SymLoadModule64(process, nullptr, pathname, nullptr, 0, 0))
 		{
 				//Load any other relevant modules (ie dlls) here
 				atexit(DbgHelpLoader::unload);
@@ -170,76 +201,56 @@ BOOL InitSymbolInfo()
 
 //*****************************************************************************
 //*****************************************************************************
-void MakeStackTrace(DWORD myeip,DWORD myesp,DWORD myebp, int skipFrames, void (*callback)(const char*))
+void MakeStackTrace(CONTEXT& context, int skipFrames, void (*callback)(const char*))
 {
-STACKFRAME      stack_frame;
+STACKFRAME64    stack_frame;
 BOOL            b_ret = TRUE;
 
 HANDLE thread = GetCurrentThread();
 HANDLE process = GetCurrentProcess();
 
-memset(&gsContext, 0, sizeof(CONTEXT));
-gsContext.ContextFlags = CONTEXT_FULL;
+const DWORD machineType = getStackWalkMachineType();
+initStackFrame64(stack_frame, context);
 
-memset(&stack_frame, 0, sizeof(STACKFRAME));
-stack_frame.AddrPC.Mode = AddrModeFlat;
-stack_frame.AddrPC.Offset = myeip;
-stack_frame.AddrStack.Mode = AddrModeFlat;
-stack_frame.AddrStack.Offset = myesp;
-stack_frame.AddrFrame.Mode = AddrModeFlat;
-stack_frame.AddrFrame.Offset = myebp;
 {
-/*
-    if(GetThreadContext(thread, &gsContext))
-    {
-        memset(&stack_frame, 0, sizeof(STACKFRAME));
-        stack_frame.AddrPC.Mode = AddrModeFlat;
-        stack_frame.AddrPC.Offset = gsContext.Eip;
-        stack_frame.AddrStack.Mode = AddrModeFlat;
-        stack_frame.AddrStack.Offset = gsContext.Esp;
-        stack_frame.AddrFrame.Mode = AddrModeFlat;
-        stack_frame.AddrFrame.Offset = gsContext.Ebp;
-*/
+		callback("Call Stack\n**********\n");
 
-		//{
-			callback("Call Stack\n**********\n");
+		// Skip some ?
+		unsigned int skip = skipFrames;
+		while (b_ret&&skip)
+		{
+				b_ret = DbgHelp::StackWalk64(    machineType,
+										process,
+										thread,
+										&stack_frame,
+										&context,
+										nullptr,
+										DbgHelp::SymFunctionTableAccess64,
+										DbgHelp::SymGetModuleBase64,
+										nullptr);
+				skip--;
+		}
 
-			// Skip some ?
-			unsigned int skip = skipFrames;
-			while (b_ret&&skip)
-			{
-					b_ret = DbgHelp::StackWalk(      IMAGE_FILE_MACHINE_I386,
-											process,
-											thread,
-											&stack_frame,
-											nullptr, //&gsContext,
-											nullptr,
-											DbgHelp::SymFunctionTableAccess,
-											DbgHelp::SymGetModuleBase,
-											nullptr);
-					skip--;
-			}
+		skip = 30;
+		while(b_ret&&skip)
+		{
 
-			skip = 30;
-			while(b_ret&&skip)
-			{
-
-					b_ret = DbgHelp::StackWalk(      IMAGE_FILE_MACHINE_I386,
-											process,
-											thread,
-											&stack_frame,
-											nullptr, //&gsContext,
-											nullptr,
-											DbgHelp::SymFunctionTableAccess,
-											DbgHelp::SymGetModuleBase,
-											nullptr);
+				b_ret = DbgHelp::StackWalk64(    machineType,
+										process,
+										thread,
+										&stack_frame,
+										&context,
+										nullptr,
+										DbgHelp::SymFunctionTableAccess64,
+										DbgHelp::SymGetModuleBase64,
+										nullptr);
 
 
 
-					if (b_ret) WriteStackLine((void *) stack_frame.AddrPC.Offset, callback);
-					skip--;
-			}
-	}
+				if (b_ret) WriteStackLine((void *)(ULONG_PTR) stack_frame.AddrPC.Offset, callback);
+				skip--;
+		}
+}
 }
 
 
@@ -267,18 +278,19 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 		*address = 0xFFFFFFFF;
 	}
 
-	ULONG displacement = 0;
+	DWORD64 symDisplacement = 0;
+	DWORD lineDisplacement = 0;
 
     HANDLE process = ::GetCurrentProcess();
 
-    char symbol_buffer[512 + sizeof(IMAGEHLP_SYMBOL)];
+    char symbol_buffer[512 + sizeof(IMAGEHLP_SYMBOL64)];
     memset(symbol_buffer, 0, sizeof(symbol_buffer));
 
-    PIMAGEHLP_SYMBOL psymbol = (PIMAGEHLP_SYMBOL)symbol_buffer;
+    PIMAGEHLP_SYMBOL64 psymbol = (PIMAGEHLP_SYMBOL64)symbol_buffer;
     psymbol->SizeOfStruct = sizeof(symbol_buffer);
     psymbol->MaxNameLength = 512;
 
-	if (DbgHelp::SymGetSymFromAddr(process, (DWORD) pointer, &displacement, psymbol))
+	if (DbgHelp::SymGetSymFromAddr64(process, (DWORD64)(ULONG_PTR) pointer, &symDisplacement, psymbol))
 	{
 		if (name)
 		{
@@ -288,11 +300,11 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 
 		// Get line now
 
-		IMAGEHLP_LINE line;
+		IMAGEHLP_LINE64 line;
 		memset(&line,0,sizeof(line));
 		line.SizeOfStruct = sizeof(line);
 
-		if (DbgHelp::SymGetLineFromAddr(process, (DWORD) pointer, &displacement, &line))
+		if (DbgHelp::SymGetLineFromAddr64(process, (DWORD64)(ULONG_PTR) pointer, &lineDisplacement, &line))
 		{
 			if (filename)
 			{
@@ -314,101 +326,59 @@ void GetFunctionDetails(void *pointer, char*name, char*filename, unsigned int* l
 //*****************************************************************************
 // Gets last x addresses from the stack
 //*****************************************************************************
-void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
+NOINLINE void FillStackAddresses(void**addresses, unsigned int count, unsigned int skip)
 {
 	if (!InitSymbolInfo())
 		return;
 
-	STACKFRAME	stack_frame;
+	STACKFRAME64	stack_frame;
 
 
 	HANDLE thread = GetCurrentThread();
 	HANDLE process = GetCurrentProcess();
 
-    memset(&gsContext, 0, sizeof(CONTEXT));
-    gsContext.ContextFlags = CONTEXT_FULL;
+	CONTEXT context;
+	RtlCaptureContext(&context);
 
-	DWORD myeip,myesp,myebp;
-#if defined(_MSC_VER)
-__asm
-{
-MYEIP2:
- mov eax, MYEIP2
- mov dword ptr [myeip] , eax
- mov eax, esp
- mov dword ptr [myesp] , eax
- mov eax, ebp
- mov dword ptr [myebp] , eax
- xor eax,eax
-}
-#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(_M_IX86))
-	// GCC/Clang inline assembly for x86-32
-	__asm__ __volatile__(
-		"call 1f\n\t"
-		"1: pop %0\n\t"
-		"mov %%esp, %1\n\t"
-		"mov %%ebp, %2\n\t"
-		"xor %%eax, %%eax"
-		: "=r"(myeip), "=r"(myesp), "=r"(myebp)
-		:
-		: "eax", "memory"
-	);
-#else
-	#error "Unsupported compiler or architecture for register capture"
-#endif
-memset(&stack_frame, 0, sizeof(STACKFRAME));
-stack_frame.AddrPC.Mode = AddrModeFlat;
-stack_frame.AddrPC.Offset = myeip;
-stack_frame.AddrStack.Mode = AddrModeFlat;
-stack_frame.AddrStack.Offset = myesp;
-stack_frame.AddrFrame.Mode = AddrModeFlat;
-stack_frame.AddrFrame.Offset = myebp;
+	const DWORD machineType = getStackWalkMachineType();
+	initStackFrame64(stack_frame, context);
+
+	if (skip >= CAPTURED_CONTEXT_SKIPPED_FRAMES)
+		skip -= CAPTURED_CONTEXT_SKIPPED_FRAMES;
 
 {
-/*
-    if(GetThreadContext(thread, &gsContext))
-    {
-        memset(&stack_frame, 0, sizeof(STACKFRAME));
-        stack_frame.AddrPC.Mode = AddrModeFlat;
-        stack_frame.AddrPC.Offset = gsContext.Eip;
-        stack_frame.AddrStack.Mode = AddrModeFlat;
-        stack_frame.AddrStack.Offset = gsContext.Esp;
-        stack_frame.AddrFrame.Mode = AddrModeFlat;
-        stack_frame.AddrFrame.Offset = gsContext.Ebp;
-*/
-
 		Bool stillgoing = TRUE;
 //	unsigned int cd = count;
 
 		// Skip some?
 		while (stillgoing&&skip)
 		{
-			stillgoing = DbgHelp::StackWalk(IMAGE_FILE_MACHINE_I386,
+			stillgoing = DbgHelp::StackWalk64(machineType,
 								process,
 								thread,
 								&stack_frame,
-								nullptr,	//&gsContext,
+								&context,
 								nullptr,
-								DbgHelp::SymFunctionTableAccess,
-								DbgHelp::SymGetModuleBase,
+								DbgHelp::SymFunctionTableAccess64,
+								DbgHelp::SymGetModuleBase64,
 								nullptr) != 0;
 			skip--;
 		}
 
 		while(stillgoing&&count)
 		{
-			stillgoing = DbgHelp::StackWalk(IMAGE_FILE_MACHINE_I386,
+			stillgoing = DbgHelp::StackWalk64(machineType,
 								process,
 								thread,
 								&stack_frame,
-								nullptr, //&gsContext,
+								&context,
 								nullptr,
-								DbgHelp::SymFunctionTableAccess,
-								DbgHelp::SymGetModuleBase,
+								DbgHelp::SymFunctionTableAccess64,
+								DbgHelp::SymGetModuleBase64,
 								nullptr) != 0;
 			if (stillgoing)
 			{
-				*addresses  = (void*)stack_frame.AddrPC.Offset;
+				*addresses  = (void*)(ULONG_PTR)stack_frame.AddrPC.Offset;
 				addresses++;
 				count--;
 			}
@@ -477,6 +447,18 @@ void WriteStackLine(void*address, void (*callback)(const char*))
 #endif
 }
 
+
+#if defined(_M_X64) || defined(__x86_64__)
+// GenOnline @fix bobtista 23/12/2026 A 64 bit exception context walks as it is, because the DWORD registers of StackDumpFromContext cut addresses above 4 GiB.
+static void StackDumpFromExceptionContext(const CONTEXT* exceptionContext)
+{
+	if (!InitSymbolInfo())
+		return;
+
+	CONTEXT context = *exceptionContext;
+	MakeStackTrace(context, 0, StackDumpDefaultHandler);
+}
+#endif
 
 //*****************************************************************************
 //*****************************************************************************
@@ -592,11 +574,38 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	}
 
 	DOUBLE_DEBUG (("\nStack Dump:"));
-	StackDumpFromContext(context->Eip, context->Esp, context->Ebp, nullptr);
-
 	DOUBLE_DEBUG (("\nDetails:"));
-
 	DOUBLE_DEBUG (("Register dump..."));
+
+#if defined(GENONLINE)
+	char scrap[512] = {};
+#else
+	char scrap[512];
+#endif
+	unsigned char *eip_ptr;
+	// GenOnline @fix bobtista 12/06/2026 x64 _CONTEXT uses R* registers; the legacy x86
+	// register dump truncates the 64-bit IP only for the legacy StackDumpFromContext call (the real
+	// x64 walk uses RtlCaptureContext/StackWalk64 above), the dump itself prints the full registers.
+#if defined(_M_X64) || defined(__x86_64__)
+	StackDumpFromExceptionContext(context);
+
+	/*
+	** Dump the registers.
+	*/
+	DOUBLE_DEBUG ( ( "Rip:%016llX\tRsp:%016llX\tRbp:%016llX", context->Rip, context->Rsp, context->Rbp));
+	DOUBLE_DEBUG ( ( "Rax:%016llX\tRbx:%016llX\tRcx:%016llX", context->Rax, context->Rbx, context->Rcx));
+	DOUBLE_DEBUG ( ( "Rdx:%016llX\tRsi:%016llX\tRdi:%016llX", context->Rdx, context->Rsi, context->Rdi));
+	DOUBLE_DEBUG ( ( "EFlags:%08X ", context->EFlags));
+	DOUBLE_DEBUG ( ( "CS:%04x  SS:%04x  DS:%04x  ES:%04x  FS:%04x  GS:%04x", context->SegCs, context->SegSs, context->SegDs, context->SegEs, context->SegFs, context->SegGs));
+
+	/*
+	** Dump the bytes at RIP. This will make it easier to match the crash address with later versions of the game.
+	*/
+	DOUBLE_DEBUG ( ("RIP bytes dump..."));
+	wsprintf (scrap, "\nBytes at CS:RIP (%016llX)  : ", context->Rip);
+	eip_ptr = (unsigned char *) (context->Rip);
+#else
+	StackDumpFromContext(context->Eip, context->Esp, context->Ebp, nullptr);
 
 	/*
 	** Dump the registers.
@@ -610,15 +619,10 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	/*
 	** Dump the bytes at EIP. This will make it easier to match the crash address with later versions of the game.
 	*/
-#if defined(GENONLINE)
-	char scrap[512] = {};
-#else
-	char scrap[512];
-#endif
 	DOUBLE_DEBUG ( ("EIP bytes dump..."));
 	wsprintf (scrap, "\nBytes at CS:EIP (%08X)  : ", context->Eip);
-
-	unsigned char *eip_ptr = (unsigned char *) (context->Eip);
+	eip_ptr = (unsigned char *) (context->Eip);
+#endif
 	char bytestr[32];
 
 	for (int c = 0 ; c < 32 ; c++)
@@ -644,6 +648,10 @@ void DumpExceptionInfo( unsigned int u, EXCEPTION_POINTERS* e_info )
 	DEBUG_LOG_RAW(("\n"));
 }
 
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+#pragma optimize("", on)
+#endif
 
 #pragma pack(pop)
 

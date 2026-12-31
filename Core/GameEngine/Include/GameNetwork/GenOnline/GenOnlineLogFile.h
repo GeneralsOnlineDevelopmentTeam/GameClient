@@ -365,6 +365,50 @@ inline MemoryProtections GetMemoryProtections()
 	return protections;
 }
 
+// Only turns the mitigation on, a policy that cannot be read or is already on needs no change.
+inline bool ShouldEnableBottomUpAslr(bool policyRead, bool alreadyOn)
+{
+	return policyRead && !alreadyOn;
+}
+
+inline std::string& BottomUpAslrEnforcementForLog()
+{
+	static std::string strResult = "not attempted";
+	return strResult;
+}
+
+// Windows Security lets users turn bottom-up ASLR off for every program, the game turns it back on for its own process.
+inline void EnforceBottomUpAslr()
+{
+	typedef BOOL(WINAPI* GetPolicyFunction)(HANDLE, PROCESS_MITIGATION_POLICY, PVOID, SIZE_T);
+	typedef BOOL(WINAPI* SetPolicyFunction)(PROCESS_MITIGATION_POLICY, PVOID, SIZE_T);
+	const HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+	// Windows 7 does not export these functions.
+	const GetPolicyFunction getPolicy = reinterpret_cast<GetPolicyFunction>(GetProcAddress(kernel, "GetProcessMitigationPolicy"));
+	const SetPolicyFunction setPolicy = reinterpret_cast<SetPolicyFunction>(GetProcAddress(kernel, "SetProcessMitigationPolicy"));
+	PROCESS_MITIGATION_ASLR_POLICY aslr = {};
+	if (getPolicy == nullptr || setPolicy == nullptr)
+	{
+		BottomUpAslrEnforcementForLog() = "not available on this Windows version";
+		return;
+	}
+	const bool bRead = getPolicy(GetCurrentProcess(), ProcessASLRPolicy, &aslr, sizeof(aslr)) != FALSE;
+	if (!ShouldEnableBottomUpAslr(bRead, aslr.EnableBottomUpRandomization != 0))
+	{
+		BottomUpAslrEnforcementForLog() = bRead ? "bottom-up ASLR was already on" : "policy could not be read";
+		return;
+	}
+	aslr.EnableBottomUpRandomization = 1;
+	if (setPolicy(ProcessASLRPolicy, &aslr, sizeof(aslr)))
+	{
+		BottomUpAslrEnforcementForLog() = "bottom-up ASLR was off and is now on";
+	}
+	else
+	{
+		BottomUpAslrEnforcementForLog() = "bottom-up ASLR is off and could not be turned on, error " + std::to_string(GetLastError());
+	}
+}
+
 inline std::string GetMemoryProtectionsForLog()
 {
 	const MemoryProtections protections = GetMemoryProtections();
@@ -383,6 +427,7 @@ inline std::vector<std::string> GetSystemInfoLogLines()
 	lines.push_back("CPU: " + GetCpuBrandForLog());
 	lines.push_back("Physical RAM: " + GetPhysicalMemoryForLog());
 	lines.push_back("Memory protection: " + GetMemoryProtectionsForLog());
+	lines.push_back("ASLR enforcement: " + BottomUpAslrEnforcementForLog());
 	lines.push_back("Locale: " + GetLocaleForLog());
 	lines.push_back("Process start (UTC): " + GetProcessStartUtcTimestamp());
 	lines.push_back("Local UTC offset: " + GetLocalUtcOffsetString());

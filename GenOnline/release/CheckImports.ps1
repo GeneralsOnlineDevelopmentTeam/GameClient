@@ -2,6 +2,7 @@
 # Checks that the release exes run on the pinned VC++ runtime. Every function an exe or DLL imports from a runtime DLL,
 # delay loaded imports included, must be exported by that DLL in the bundled redistributable. A newer toolset can import
 # functions that only a newer runtime exports, and the loader then refuses to start the game.
+# The game must also start on Windows 7, so no file may import a system function that Windows 7 lacks.
 param(
    [string]$BuildDir = "",
    [string[]]$Files = @(),
@@ -67,6 +68,24 @@ foreach ($dll in Get-ChildItem -LiteralPath $RedistDir -Filter *.dll)
    $exports[$dll.Name.ToLowerInvariant()] = $names
 }
 
+# System functions that Windows 8 or later added, which a static library can import without the game code using them.
+$windows8Only = [Collections.Generic.HashSet[string]]::new([string[]]@(
+   "WaitOnAddress", "WakeByAddressSingle", "WakeByAddressAll", "GetSystemTimePreciseAsFileTime", "SetThreadDescription",
+   "GetThreadDescription", "CreateFile2", "CopyFile2", "GetOverlappedResultEx", "PrefetchVirtualMemory", "DiscardVirtualMemory",
+   "OfferVirtualMemory", "ReclaimVirtualMemory", "VirtualAlloc2", "MapViewOfFile3", "GetProcessMitigationPolicy",
+   "SetProcessMitigationPolicy", "GetFirmwareType", "IsWow64Process2", "GetSystemCpuSetInformation", "SetThreadSelectedCpuSets",
+   "SetThreadInformation", "GetThreadInformation", "SetProcessInformation", "GetProcessInformation", "GetCurrentPackageId",
+   "GetCurrentPackageFullName", "InitializeSynchronizationBarrier", "EnterSynchronizationBarrier", "SetThreadpoolTimerEx",
+   "SetThreadpoolWaitEx", "GetDpiForWindow", "GetDpiForSystem", "SetProcessDpiAwarenessContext", "SetThreadDpiAwarenessContext",
+   "GetSystemMetricsForDpi", "AdjustWindowRectExForDpi", "EnableNonClientDpiScaling", "GetPointerInfo", "GetPointerType",
+   "EnableMouseInPointer", "CreateDXGIFactory2", "ProcessPrng", "BCryptHash"), [StringComparer]::Ordinal)
+# Windows 7 has none of the api-ms-win-core and similar API set DLLs that import libraries such as synchronization.lib name.
+# The api-ms-win-crt sets come with the VC++ redistributable.
+function Test-NeedsWindows8([string]$module, [string]$name)
+{
+   return ($module.StartsWith("api-ms-win-") -and -not $module.StartsWith("api-ms-win-crt-")) -or $windows8Only.Contains($name)
+}
+
 $failures = [Collections.Generic.List[string]]::new()
 foreach ($target in $targets)
 {
@@ -76,41 +95,53 @@ foreach ($target in $targets)
       throw "dumpbin /imports $target failed."
    }
 
+   # $module is the DLL whose imports follow, $dll the same DLL only when it is a runtime DLL.
+   $module = $null
    $dll = $null
    $checked = 0
    foreach ($line in $lines)
    {
       if ($line -match "^    (\S+\.dll)$")
       {
-         $dll = $Matches[1].ToLowerInvariant()
-         if (-not $exports.ContainsKey($dll))
-         {
-            $dll = $null
-         }
+         $module = $Matches[1].ToLowerInvariant()
+         $dll = if ($exports.ContainsKey($module)) { $module } else { $null }
          continue
       }
       # A section heading such as Summary ends the list of the current DLL.
       if ($line -match "^  \S")
       {
+         $module = $null
          $dll = $null
          continue
       }
-      if ($null -eq $dll -or $line -match "Characteristics$")
+      if ($null -eq $module -or $line -match "Characteristics$")
       {
          continue
       }
       if ($line -match "^\s+Ordinal\s+(\d+)$")
       {
-         $failures.Add("$(Split-Path -Leaf $target) imports ordinal $($Matches[1]) of $dll, which cannot be checked by name.")
+         if ($null -ne $dll)
+         {
+            $failures.Add("$(Split-Path -Leaf $target) imports ordinal $($Matches[1]) of $dll, which cannot be checked by name.")
+         }
          continue
       }
       # hint name for a plain import, address hint name for a delay loaded one
       if ($line -match "^\s+(?:[0-9A-F]{8}\s+)?[0-9A-F]+\s+(\S+)$")
       {
-         $checked += 1
-         if (-not $exports[$dll].Contains($Matches[1]))
+         $name = $Matches[1]
+         if (Test-NeedsWindows8 $module $name)
          {
-            $failures.Add("$(Split-Path -Leaf $target) imports $($Matches[1]) from $dll, which the runtime in $RedistDir does not export.")
+            $failures.Add("$(Split-Path -Leaf $target) imports $name from $module, which Windows 7 does not have.")
+         }
+         if ($null -eq $dll)
+         {
+            continue
+         }
+         $checked += 1
+         if (-not $exports[$dll].Contains($name))
+         {
+            $failures.Add("$(Split-Path -Leaf $target) imports $name from $dll, which the runtime in $RedistDir does not export.")
          }
       }
    }
@@ -122,4 +153,4 @@ if ($failures.Count -gt 0)
    $failures | ForEach-Object { Write-Host $_ }
    throw "$($failures.Count) import check failure(s)."
 }
-Write-Host "All runtime imports are exported by $RedistDir."
+Write-Host "All runtime imports are exported by $RedistDir and no file needs Windows 8 or later."

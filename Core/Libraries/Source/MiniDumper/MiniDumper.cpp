@@ -346,6 +346,18 @@ DWORD WINAPI MiniDumper::MiniDumpThreadProc(LPVOID lpParam)
 	return dumper->ThreadProcInternal();
 }
 
+#if defined(GENONLINE)
+// GenOnline @tweak arcticdolphin 20/12/2026 Keeps the data segment of the game only, so the minimal dump shows its globals such as the device pointer without the data of every DLL.
+static BOOL CALLBACK KeepGameDataSegmentOnly(PVOID, PMINIDUMP_CALLBACK_INPUT input, PMINIDUMP_CALLBACK_OUTPUT output)
+{
+	if (input != nullptr && output != nullptr && input->CallbackType == ModuleCallback
+		&& input->Module.BaseOfImage != reinterpret_cast<ULONG64>(::GetModuleHandle(nullptr)))
+	{
+		output->ModuleWriteFlags &= ~ModuleWriteDataSeg;
+	}
+	return TRUE;
+}
+#endif
 
 void MiniDumper::CreateMiniDump(DumpType dumpType)
 {
@@ -395,6 +407,14 @@ void MiniDumper::CreateMiniDump(DumpType dumpType)
 		break;
 	}
 
+#if defined(GENONLINE)
+	MINIDUMP_CALLBACK_INFORMATION dataSegmentFilter = { KeepGameDataSegmentOnly, nullptr };
+	if (dumpType == DumpType_Minimal)
+	{
+		dumpTypeFlags |= MiniDumpWithDataSegs;
+	}
+#endif
+
 	MINIDUMP_TYPE miniDumpType = static_cast<MINIDUMP_TYPE>(dumpTypeFlags);
 	BOOL success = DbgHelp::MiniDumpWriteDump(
 		::GetCurrentProcess(),
@@ -403,7 +423,11 @@ void MiniDumper::CreateMiniDump(DumpType dumpType)
 		miniDumpType,
 		exceptionInfoPtr,
 		nullptr,
+#if defined(GENONLINE)
+		dumpType == DumpType_Minimal ? &dataSegmentFilter : nullptr);
+#else
 		nullptr);
+#endif
 
 	if (!success)
 	{

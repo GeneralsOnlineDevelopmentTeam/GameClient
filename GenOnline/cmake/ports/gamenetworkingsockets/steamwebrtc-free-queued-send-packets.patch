@@ -1,0 +1,24 @@
+diff --git a/src/external/steamwebrtc/ice_session.cpp b/src/external/steamwebrtc/ice_session.cpp
+index 5bd3db6..098a764 100644
+--- a/src/external/steamwebrtc/ice_session.cpp
++++ b/src/external/steamwebrtc/ice_session.cpp
+@@ -671,6 +671,10 @@ struct SendPacktetInGoogleThread : rtc::MessageData
+ {
+ 	size_t nSize;
+ 	char data[4];
++
++	// The packet is allocated with malloc, so a queue cleared through the virtual destructor of MessageData
++	// must free it with free and not with an operator delete that the host application may replace.
++	static void operator delete( void *p ) { free( p ); }
+ };
+ 
+ void CICESession::OnMessage( rtc::Message* msg )
+@@ -702,7 +706,7 @@ bool CICESession::BSendData( const void *pData, size_t nSize )
+ 	// copying and context switching.  It's fine on machines with plenty of
+ 	// hardware threads, but on limited hardware, this is a perf bottleneck
+ 	SendPacktetInGoogleThread *pkt = (SendPacktetInGoogleThread*)malloc( sizeof(SendPacktetInGoogleThread) - sizeof(SendPacktetInGoogleThread::data) + nSize );
+-	new ( pkt ) SendPacktetInGoogleThread();
++	::new ( pkt ) SendPacktetInGoogleThread();
+ 	pkt->nSize = nSize;
+ 	memcpy( pkt->data, pData, nSize );
+ 	bool time_sensitive = false; // Actually, this is really time sensitive.  But passing "true" triggers an assert for some reason.

@@ -48,6 +48,9 @@ extern HWND ApplicationHWnd;
 
 std::atomic<bool> GenOnlinePluginHost::g_bPendingExitLobby = false;
 
+// EOS_ACCVT_InternalAntiCheatViolation of EOS_EAntiCheatClientViolationType: Easy Anti-Cheat failed itself and detected nothing.
+static constexpr int32_t EAC_VIOLATION_INTERNAL_ERROR = 12;
+
 static_assert(static_cast<int32_t>(EConnectionState::CONNECTION_DISCONNECTED) == GENONLINE_PLUGIN_CONNECTION_DISCONNECTED, "Connection states must match the plugin API");
 static_assert(static_cast<uint8_t>(ENetworkChannels::Pong) == GENONLINE_PLUGIN_CHANNEL_PONG, "Channels must match the plugin API");
 static_assert(static_cast<int32_t>(EPacketReliability::PACKET_RELIABILITY_RELIABLE_ORDERED) == GENONLINE_PLUGIN_RELIABILITY_RELIABLE_ORDERED, "Reliability modes must match the plugin API");
@@ -298,6 +301,8 @@ void GENONLINE_PLUGIN_CALL Host_ConnectionStateChanged(void* /*userData*/, const
 // The plugin calls the anticheat callbacks from any thread, so they hand their reports to the main thread here.
 std::mutex s_anticheatReportsMutex;
 std::vector<GenOnlineRealtime::ReportAnticheatEventRequest> s_anticheatReportsFromPlugin;
+// Remote users the anticheat asks to drop, disconnected on the main thread because the mesh walks its maps there without a lock.
+std::vector<int64_t> s_anticheatDisconnectsFromPlugin;
 GenOnlineRealtime::AnticheatReportOutbox s_anticheatReportOutbox;
 
 void QueueAnticheatReport(const GenOnlineRealtime::ReportAnticheatEventRequest& request)
@@ -367,6 +372,20 @@ void GENONLINE_PLUGIN_CALL Host_ActionRequired(void* /*userData*/, uint64_t user
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Disconnecting remote user, lobby isn't secure, action was requested against remote user %lld.", static_cast<long long>(userID));
 
+		std::lock_guard<std::mutex> lock(s_anticheatReportsMutex);
+		s_anticheatDisconnectsFromPlugin.push_back(userID);
+	}
+}
+
+static void DisconnectAnticheatUsers()
+{
+	std::vector<int64_t> userIDs;
+	{
+		std::lock_guard<std::mutex> lock(s_anticheatReportsMutex);
+		userIDs.swap(s_anticheatDisconnectsFromPlugin);
+	}
+	for (int64_t userID : userIDs)
+	{
 		NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
 		if (pMesh != nullptr)
 		{
@@ -388,6 +407,13 @@ void GENONLINE_PLUGIN_CALL Host_IntegrityViolation(void* /*userData*/, const cha
 	if (szReason == nullptr)
 	{
 		szReason = "(null reason)";
+	}
+
+	// The internal error hits many players at random during play, so it is only reported for staff review.
+	if (violationType == EAC_VIOLATION_INTERNAL_ERROR)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Staying, internal AC error reported (%d): %s.", violationType, szReason);
+		return;
 	}
 
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[AC] Leaving lobby, local AC integrity violation occured (%d): %s.", violationType, szReason);
@@ -930,6 +956,7 @@ void GenOnlinePluginHost::Tick()
 
 	s_pluginApi.Tick();
 	SendAnticheatReports();
+	DisconnectAnticheatUsers();
 
 	// Do we need to refresh our token?
 	if (s_pLinkedAccount != nullptr && s_pLinkedAccount->IsSignedIn() != GENONLINE_PLUGIN_FALSE)

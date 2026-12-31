@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 #include <steam/isteamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
@@ -24,22 +25,22 @@ static IGnsPeerListener* s_pListener = nullptr;
 // Pool for deferred deletion of ConnectionSignaling objects; avoids "delete this" races during
 // async Steam callbacks.
 static std::mutex g_pendingDeletionMutex;
-static std::vector<void*> g_pendingConnSignalingDeletions;
+// Each object keeps its own deleter, so its derived destructor runs and releases its outbox.
+static std::vector<std::pair<void*, void (*)(void*)>> g_pendingConnSignalingDeletions;
 
 // Clean up pending ConnectionSignaling objects that were deferred during Release()
 
 static void CleanupPendingConnSignalingDeletions()
 {
-	std::vector<void*> objectsToDelete;
+	std::vector<std::pair<void*, void (*)(void*)>> objectsToDelete;
 	{
 		std::scoped_lock<std::mutex> lock(g_pendingDeletionMutex);
 		objectsToDelete.swap(g_pendingConnSignalingDeletions);
 	}
 
-	for (void* pObj : objectsToDelete)
+	for (const std::pair<void*, void (*)(void*)>& pending : objectsToDelete)
 	{
-		// SECURITY: Delete through base interface to avoid nested class visibility issues
-		delete static_cast<ISteamNetworkingConnectionSignaling*>(pObj);
+		pending.second(pending.first);
 	}
 }
 
@@ -311,7 +312,13 @@ class GnsSignalingClient
 			// races where CSignalingClient might be destroyed while this object is still
 			// being accessed or its owner pointer is being used.
 			std::scoped_lock<std::mutex> lock(g_pendingDeletionMutex);
-			g_pendingConnSignalingDeletions.push_back(static_cast<void*>(this));
+			g_pendingConnSignalingDeletions.emplace_back(static_cast<void*>(this), &DeleteSelf);
+		}
+
+		// The interface has no virtual destructor, so the delete has to name this type.
+		static void DeleteSelf(void* pObj)
+		{
+			delete static_cast<ConnectionSignaling*>(pObj);
 		}
 	};
 

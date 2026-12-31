@@ -24,6 +24,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <bcrypt.h>
+#include "GameNetwork/GenOnline/Provider/GenOnlinePluginPlatform.h"
 #include <shellapi.h>
 #else
 #include <winsock.h>
@@ -127,7 +128,13 @@ std::vector<uint8_t> Sha256(const std::string& data)
 #if !defined(_WIN32)
 	SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest.data());
 #else
-	if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)data.data(), static_cast<ULONG>(data.size()), digest.data(), static_cast<ULONG>(digest.size()))))
+	// BCryptHash needs Windows 10, the platform hash runs on Windows 7.
+	std::array<uint8_t, 32> hash;
+	if (GenOnlinePluginPlatform::ComputeSha256OfData(data.data(), data.size(), hash))
+	{
+		digest.assign(hash.begin(), hash.end());
+	}
+	else
 	{
 		digest.clear();
 	}

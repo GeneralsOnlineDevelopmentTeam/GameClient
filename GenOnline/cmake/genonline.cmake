@@ -33,3 +33,6 @@ endif()
 
 # Generals Online code in Core and its libraries checks this, so every target needs it.
 add_compile_definitions(GENONLINE)
+
+# A std::mutex with the constexpr constructor crashes on a msvcp140.dll older than VS 2022 17.10, so every target opts out.
+add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)

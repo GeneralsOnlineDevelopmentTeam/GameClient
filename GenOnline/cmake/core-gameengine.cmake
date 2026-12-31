@@ -423,6 +423,9 @@ macro(genonline_core_gameengine_targets)
         # Release builds send crash reports to the GlitchTip project genonline-client by default. Debug builds never send them.
         # An empty DSN turns crash reports off. The key in the DSN is public by design.
         set(GENONLINE_SENTRY_DSN "https://54558e0eda1648a3994a73de9118c2e2@errors.generals.online/1" CACHE STRING "Crash report DSN of release builds, empty turns crash reports off")
+        if(NOT GENONLINE_SENTRY_DSN)
+            message(WARNING "GENONLINE_SENTRY_DSN is empty, so this build folder sends no crash reports. Pass -DGENONLINE_SENTRY_DSN=<url> or delete the GENONLINE_SENTRY_DSN entry from CMakeCache.txt to restore them.")
+        endif()
         if(GENONLINE_SENTRY_DSN MATCHES "[\"\\]")
             message(FATAL_ERROR "GENONLINE_SENTRY_DSN must not contain quotes or backslashes")
         endif()

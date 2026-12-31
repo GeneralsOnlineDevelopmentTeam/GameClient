@@ -5,6 +5,9 @@ vcpkg_from_github(
     REF "v1.6.1-1"
     SHA512 4bdb38aa55e37106245ee9892cde44edcbe03b45abfce3b269bce2b4ef6c68286e147d630c188adb94ac5b735fba537edc51d956696684179b606e0260b2f7bd
     HEAD_REF main
+    PATCHES
+        # A message queue cleared with a send still queued frees the malloc'd packet through the game's operator delete.
+        steamwebrtc-free-queued-send-packets.patch
 )
 
 # MSVC names arm64 _M_ARM64, not __aarch64__, so minbase cannot tell the byte order on Windows on Arm.
@@ -33,6 +36,9 @@ if("webrtc" IN_LIST FEATURES)
         OUT_SOURCE_PATH WEBRTC_SOURCE_PATH
         URL https://webrtc.googlesource.com/src
         REF 30a3e787948dd6cdd541773101d664b85eb332a6
+        PATCHES
+            # The Windows wait loop otherwise calls into a dispatcher an earlier dispatcher removed and deleted in the same pass.
+            webrtc-skip-removed-dispatchers.patch
     )
     file(REMOVE_RECURSE "${SOURCE_PATH}/src/external/webrtc")
     file(COPY "${WEBRTC_SOURCE_PATH}/." DESTINATION "${SOURCE_PATH}/src/external/webrtc")
