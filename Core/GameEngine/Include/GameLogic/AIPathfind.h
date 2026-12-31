@@ -281,6 +281,9 @@ protected:
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
 	Bool checkForMovementInSearch(const Object *obj, TCheckMovementInfo &info);	///< checkForMovement, remembered for the rest of the current search
+#if defined(GENONLINE)
+	Bool genOnlineCheckForMovementInCells(const Object *obj, TCheckMovementInfo &info, Int loX, Int hiX, Int loY, Int hiY);
+#endif
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,
 		ObjectID ignoreBuilding, Coord3D *insertPos1, Coord3D *insertPos2, Coord3D *insertPos3);	///< Return true if the straight line between the given points intersects a tall building.
 	Bool circleClipsTallBuilding(const Coord3D *from, const Coord3D *to, Real radius, ObjectID ignoreBuilding, Coord3D *adjustTo);	///< Return true if the circle at the end of the line between the given points intersects a tall building.

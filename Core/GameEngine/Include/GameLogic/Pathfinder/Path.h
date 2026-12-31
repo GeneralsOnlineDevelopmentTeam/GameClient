@@ -85,4 +85,20 @@ protected:
 	Coord3D									m_cpopIn;
 	ClosestPointOnPathInfo	m_cpopOut;
 	const PathNode*					m_cpopRecentStart;
+#if defined(GENONLINE)
+	struct GenOnlineLineCheck
+	{
+		Bool valid;
+		Bool passable;
+		UnsignedInt frame;
+		ICoord2D fromCell;
+		ICoord2D toCell;
+		PathfindLayerEnum layer;
+		LocomotorSurfaceTypeMask surfaces;
+	};
+	enum { GENONLINE_LINE_CHECK_SLOTS = 3 };
+	GenOnlineLineCheck m_genOnlineLineChecks[GENONLINE_LINE_CHECK_SLOTS];
+	Bool genOnlineIsLinePassable(Int slot, const Object *obj, LocomotorSurfaceTypeMask surfaces, PathfindLayerEnum layer,
+		const Coord3D &from, const Coord3D &to);
+#endif
 };

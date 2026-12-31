@@ -20,6 +20,9 @@
 #include "Common/CRCDebug.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#if defined(GENONLINE)
+#include "GameLogic/GameLogic.h"
+#endif
 #include "GameLogic/Object.h"
 #include "GameLogic/Pathfinder/PathfindCell.h"
 #include "GameLogic/Pathfinder/Path.h"
@@ -40,6 +43,10 @@ m_cpopValid(FALSE)
 	m_cpopOut.distAlongPath=0;
 	m_cpopOut.layer = LAYER_GROUND;
 	m_cpopOut.posOnPath.zero();
+#if defined(GENONLINE)
+	for (Int i = 0; i < GENONLINE_LINE_CHECK_SLOTS; ++i)
+		m_genOnlineLineChecks[i].valid = FALSE;
+#endif
 }
 
 Path::~Path()
@@ -506,6 +513,34 @@ void Path::optimizeGroundPath( Bool crusher, Int pathDiameter )
 	m_isOptimized = true;
 }
 
+#if defined(GENONLINE)
+// GenOnline @performance arcticdolphin 18/12/2026 A line check result depends only on its two cells and the units around them, so it is reused while both cells stay the same for up to two base frames.
+Bool Path::genOnlineIsLinePassable(Int slot, const Object *obj, LocomotorSurfaceTypeMask surfaces, PathfindLayerEnum layer,
+	const Coord3D &from, const Coord3D &to)
+{
+	enum { MAX_AGE_FRAMES = 2 * LOGICFRAMES_PER_BASEFRAME };
+	ICoord2D fromCell;
+	ICoord2D toCell;
+	TheAI->pathfinder()->worldToCell(&from, &fromCell);
+	TheAI->pathfinder()->worldToCell(&to, &toCell);
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	GenOnlineLineCheck &c = m_genOnlineLineChecks[slot];
+	if (c.valid && frame - c.frame < MAX_AGE_FRAMES && c.layer == layer && c.surfaces == surfaces
+		&& c.fromCell.x == fromCell.x && c.fromCell.y == fromCell.y && c.toCell.x == toCell.x && c.toCell.y == toCell.y)
+	{
+		return c.passable;
+	}
+	c.passable = TheAI->pathfinder()->isLinePassable(obj, surfaces, layer, from, to, false, true);
+	c.valid = TRUE;
+	c.frame = frame;
+	c.fromCell = fromCell;
+	c.toCell = toCell;
+	c.layer = layer;
+	c.surfaces = surfaces;
+	return c.passable;
+}
+#endif
+
 inline Bool isReallyClose(const Coord3D& a, const Coord3D& b)
 {
 	const Real CLOSE_ENOUGH = 0.1f;
@@ -708,8 +743,12 @@ void Path::computePointOnPath(
 
 		Bool gotPos = false;
 		CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 1"));
+#if defined(GENONLINE)
+		if (genOnlineIsLinePassable( 0, obj, locomotorSet.getValidSurfaces(), out.layer, pos, *nextNodePos ))
+#else
 		if (TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), out.layer, pos, *nextNodePos,
 			false, true ))
+#endif
 		{
 			out.posOnPath = *nextNodePos;
 			gotPos = true;
@@ -742,7 +781,11 @@ void Path::computePointOnPath(
 					tryPos.y = (nextNodePos->y + next->getPosition()->y) * 0.5;
 					tryPos.z = nextNodePos->z;
 					CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 2"));
+#if defined(GENONLINE)
+					if (veryClose || genOnlineIsLinePassable( 1, obj, locomotorSet.getValidSurfaces(), closeNext->getLayer(), pos, tryPos ))
+#else
 					if (veryClose || TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), closeNext->getLayer(), pos, tryPos, false, true ))
+#endif
 					{
 						gotPos = true;
 						out.posOnPath = tryPos;
@@ -760,7 +803,11 @@ void Path::computePointOnPath(
 			out.posOnPath.z = closeNodePos->z;
 
 			CRCDEBUG_LOG(("Path::computePointOnPath() calling isLinePassable() 3"));
+#if defined(GENONLINE)
+			if (genOnlineIsLinePassable( 2, obj, locomotorSet.getValidSurfaces(), out.layer, pos, out.posOnPath ))
+#else
 			if (TheAI->pathfinder()->isLinePassable( obj, locomotorSet.getValidSurfaces(), out.layer, pos, out.posOnPath, false, true ))
+#endif
 			{
 				k = 0.5f;
 				gotPos = true;
