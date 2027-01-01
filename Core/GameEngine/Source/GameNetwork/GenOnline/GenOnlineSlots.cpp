@@ -73,32 +73,46 @@ AsciiString GenOnlineLayoutForSlots(const char *layout, Int slots)
 	return AsciiString(name);
 }
 
+// An 8 slot game offers the colours in front of the first one marked wide slots only, so the retail eight and every colour a mod adds stay available.
+static Int NarrowColorCount()
+{
+	const Int colors = TheMultiplayerSettings->getNumColors();
+	for (Int i = 0; i < colors; ++i)
+	{
+		const MultiplayerColorDefinition *color = TheMultiplayerSettings->getColor(i);
+		if (color != nullptr && color->isWideSlotsOnly())
+			return i;
+	}
+	return colors;
+}
+
 Int GenOnlineColorCount(const GameInfo *game, Bool afterClose)
 {
 	const Int colors = TheMultiplayerSettings->getNumColors();
+	const Int narrow = NarrowColorCount();
 	// Starting the game closes the open slots, so a prediction made before it sees only the occupied ones.
 	if (afterClose && game != nullptr)
 	{
 		for (Int i = 0; i < game->getSlotCount(); ++i)
 		{
 			const GameSlot *slot = game->getConstSlot(i);
-			if (slot != nullptr && slot->isOccupied() && (i >= GENONLINE_RETAIL_SLOTS || slot->getColor() >= GENONLINE_RETAIL_SLOTS))
+			if (slot != nullptr && slot->isOccupied() && (i >= GENONLINE_RETAIL_SLOTS || slot->getColor() >= narrow))
 				return colors;
 		}
-		return std::min(colors, (Int)GENONLINE_RETAIL_SLOTS);
+		return narrow;
 	}
 	if (GenOnlineIsWideSlotCount(GenOnlineShownSlotCount(game)))
 		return colors;
 
-	// A colour past the retail eight picked while the extra rows were open stays selectable after they close.
+	// A colour past the narrow ones picked while the extra rows were open stays selectable after they close.
 	if (game != nullptr)
 	{
 		for (Int i = 0; i < game->getSlotCount(); ++i)
 		{
 			const GameSlot *slot = game->getConstSlot(i);
-			if (slot != nullptr && slot->getColor() >= GENONLINE_RETAIL_SLOTS)
+			if (slot != nullptr && slot->getColor() >= narrow)
 				return colors;
 		}
 	}
-	return std::min(colors, (Int)GENONLINE_RETAIL_SLOTS);
+	return narrow;
 }

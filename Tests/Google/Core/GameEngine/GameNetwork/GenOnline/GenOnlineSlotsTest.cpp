@@ -277,6 +277,17 @@ protected:
 		game.setSlot(slots - 1, ai);
 	}
 
+	// Adds colours the way the INI does, those from wideFrom on are marked for 12 slot games only.
+	static void addColors(Int count, Int wideFrom)
+	{
+		for (Int i = 0; i < count; ++i)
+		{
+			char name[16];
+			snprintf(name, sizeof(name), "Color%d", i);
+			TheMultiplayerSettings->newMultiplayerColorDefinition(AsciiString(name))->setWideSlotsOnly(i >= wideFrom);
+		}
+	}
+
 	static AsciiString slotList(const AsciiString &options)
 	{
 		const char *list = strstr(options.str(), ";S=");
@@ -316,12 +327,7 @@ TEST_F(GenOnlineGameInfoString, ShownSlotsGrowOnlyWhenASlotPastEightIsUsed)
 
 TEST_F(GenOnlineGameInfoString, ColorsPastEightStaySelectableWhileASlotHoldsOne)
 {
-	for (Int i = 0; i < 12; ++i)
-	{
-		char name[16];
-		snprintf(name, sizeof(name), "Color%d", i);
-		TheMultiplayerSettings->newMultiplayerColorDefinition(AsciiString(name));
-	}
+	addColors(12, 8);
 	SkirmishGameInfo game;
 	fill(game, 12);
 	GameSlot closed;
@@ -336,12 +342,7 @@ TEST_F(GenOnlineGameInfoString, ColorsPastEightStaySelectableWhileASlotHoldsOne)
 
 TEST_F(GenOnlineGameInfoString, ColorCountAfterCloseIgnoresOpenSlots)
 {
-	for (Int i = 0; i < 12; ++i)
-	{
-		char name[16];
-		snprintf(name, sizeof(name), "Color%d", i);
-		TheMultiplayerSettings->newMultiplayerColorDefinition(AsciiString(name));
-	}
+	addColors(12, 8);
 	SkirmishGameInfo game;
 	fill(game, 12);
 	GameSlot closed;
@@ -353,6 +354,30 @@ TEST_F(GenOnlineGameInfoString, ColorCountAfterCloseIgnoresOpenSlots)
 	game.setSlot(9, open);
 	EXPECT_EQ(GenOnlineColorCount(&game), 12);
 	EXPECT_EQ(GenOnlineColorCount(&game, TRUE), 8);
+}
+
+TEST_F(GenOnlineGameInfoString, ModColorsPastEightStayOfferedInEightSlotGame)
+{
+	addColors(14, 10);
+	SkirmishGameInfo game;
+	fill(game, 12);
+	GameSlot closed;
+	closed.setState(SLOT_CLOSED);
+	for (Int i = GENONLINE_RETAIL_SLOTS; i < 12; ++i)
+		game.setSlot(i, closed);
+	EXPECT_EQ(GenOnlineColorCount(&game), 10);
+	EXPECT_EQ(GenOnlineColorCount(&game, TRUE), 10);
+
+	game.getSlot(0)->setColor(12);
+	EXPECT_EQ(GenOnlineColorCount(&game), 14);
+}
+
+TEST_F(GenOnlineGameInfoString, ColorsWithoutTheWideMarkAllStayOffered)
+{
+	addColors(6, 6);
+	SkirmishGameInfo game;
+	fill(game, 8);
+	EXPECT_EQ(GenOnlineColorCount(&game), 6);
 }
 
 TEST_F(GenOnlineGameInfoString, EightSlotStringKeepsRetailSlotList)

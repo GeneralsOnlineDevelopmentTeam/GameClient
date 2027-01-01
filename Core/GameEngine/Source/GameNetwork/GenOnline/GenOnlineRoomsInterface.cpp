@@ -226,7 +226,7 @@ void WebSocket::DisconnectPeer(int64_t lobbyID, int64_t userID)
 	pMesh->DisconnectUser(userID);
 }
 
-void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting)
+void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting, std::vector<int64_t>& keyed)
 {
 	NetworkMesh* pMesh = nullptr;
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -256,6 +256,7 @@ void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::ve
 				connecting.push_back(userID);
 			}
 		}
+		keyed = pMesh->GetKeyedPeers();
 	}
 }
 
@@ -320,7 +321,7 @@ void WebSocket::RegisterPeerHandlers()
 			MeshCheckResponseRequest response;
 			response.mesh_check_id = event.mesh_check_id;
 			response.attempt = event.attempt;
-			CollectMeshConnectivity(response.connected, response.connecting);
+			CollectMeshConnectivity(response.connected, response.connecting, response.keyed);
 			FireHub(response);
 		});
 	m_pHubSession->On<MeshCheckResultEvent>([](const MeshCheckResultEvent& event)

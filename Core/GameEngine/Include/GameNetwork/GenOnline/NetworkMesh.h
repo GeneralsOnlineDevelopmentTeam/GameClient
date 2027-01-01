@@ -248,6 +248,7 @@ public:
 	bool HasMatchKeysOf(const std::vector<int64_t>& userIDs);	///< True when a key of every listed user came in.
 	const MatchKeys& GetMatchKeys() const { return m_matchKeys; }
 	MatchKeys& GetMatchKeys() { return m_matchKeys; }
+	std::vector<int64_t> GetKeyedPeers() const;
 
 	// the highest p75 probe round trip of any connection over the probe stats window, 0 if none has enough samples
 	int getSeedProbeLatency()
@@ -413,8 +414,12 @@ private:
 		int64_t nextAnnounceMs = 0;
 		int64_t nextStatusMs = 0;
 		std::vector<uint8_t> lastStatus;
+		bool retryAnnouncement = false;
 	};
 	std::map<int64_t, KeySync> m_keySync;	///< Per peer, when the key and the held keys were last sent.
+	int64_t m_quickMatchKeyDeadlineMs = 0;
+	int64_t m_quickMatchKeyLobbyID = -1;
+	uint64_t m_quickMatchKeyGeneration = 0;
 
 	struct StartRunAheadReport
 	{

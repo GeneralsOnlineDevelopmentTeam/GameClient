@@ -10,6 +10,9 @@
 #include "Common/MultiplayerSettings.h"
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
 #include "GameNetwork/GenOnline/GenOnlineSlotValidation.h"
+#include "GameNetwork/GenOnline/GenOnlineReadyLock.h"
+#include "GameNetwork/LANAPI.h"
+#include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GenOnline/GenOnlineTransport.h"
@@ -391,11 +394,10 @@ void GenOnlineGame::launchGame(void)
 		delete TheNetwork;
 		TheNetwork = nullptr;
 		setGameInProgress(FALSE);
-		UnicodeString error;
-		error.translate("The match could not start because the connection to another player did not finish setting up.");
-		if (!TheGlobalData->m_headless)
+		// The quick match screen searches again and says so in its progress box.
+		if (!TheGlobalData->m_headless && !isQMGame())
 		{
-			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), error);
+			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->FETCH_OR_SUBSTITUTE("GO:StartConnectionNotReady", L"The game could not start because a connection to another player was not ready. Try again."));
 		}
 		void GenOnlinePopBackToLobby(void);
 		GenOnlinePopBackToLobby();
@@ -547,4 +549,23 @@ Bool GenOnlineGame::canKickOnObserversDisabled()
 	}
 
 	return FALSE;
+}
+
+Int GenOnlineReadyFieldLockMs(const GameInfo *game)
+{
+	static GenOnlineReadyLock s_lock;
+	static GenOnlineReadyLock s_lanLock;
+	const bool lan = game != nullptr && TheLAN != nullptr && game == TheLAN->GetMyGame();
+	if (game == nullptr || (game != TheGenOnlineGame && !lan))
+		return -1;
+	const Int localNum = game->getLocalSlotNum();
+	const GameSlot *local = localNum >= 0 ? game->getConstSlot(localNum) : nullptr;
+	const bool ready = local != nullptr && local->isAccepted();
+	const Int leftMs = (Int)(lan ? s_lanLock : s_lock).Update(ready, NowMs());
+	// A cancelled start takes the ready state of every client, so its countdown does not hold the next ready state.
+	if (lan && !ready && !TheLAN->AmIHost())
+		TheLAN->ResetGameStartTimer();
+	// The start countdown holds every client to its ready state, so the fields stay locked until it ends.
+	const bool starting = lan ? TheLAN->IsStartCountdown() : TheGenOnlineGame->GetStartPhase() != EStartPhase::Idle;
+	return starting ? -1 : leftMs;
 }

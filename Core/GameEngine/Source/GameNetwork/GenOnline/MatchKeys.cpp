@@ -115,6 +115,24 @@ std::vector<int64_t> MatchKeys::GetPeerKeyUsers() const
 	return users;
 }
 
+std::vector<int64_t> MatchKeys::GetKeyedPeers() const
+{
+	std::vector<int64_t> keyed;
+	if (!HasLocalKey())
+	{
+		return keyed;
+	}
+	const std::set<int64_t> self = { m_localUserID };
+	for (const auto& entry : m_peerKeys)
+	{
+		if (PeerHoldsAll(entry.first, self))
+		{
+			keyed.push_back(entry.first);
+		}
+	}
+	return keyed;
+}
+
 bool MatchKeys::PeerHoldsAll(int64_t peer, const std::set<int64_t>& needed) const
 {
 	auto holds = m_peerHolds.find(peer);

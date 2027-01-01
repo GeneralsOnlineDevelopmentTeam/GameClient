@@ -32,7 +32,8 @@ void GenOnlineStartingCashSetup(GameWindow *combo)
 	if (entry != nullptr)
 	{
 		entry->numericalOnly = TRUE;
-		entry->maxTextLen = 7;
+		// The length counts the terminator, so the seven digits of 1000000 need eight.
+		entry->maxTextLen = 8;
 		GadgetTextEntrySetPrefixText(editBox, UnicodeString(L"$"));
 	}
 

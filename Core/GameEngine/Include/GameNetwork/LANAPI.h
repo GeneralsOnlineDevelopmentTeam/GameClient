@@ -91,6 +91,10 @@ public:
 	virtual void RequestSetName( UnicodeString newName ) = 0;													///< Pick a new name
 	virtual void RequestLobbyLeave( Bool forced ) = 0;																///< Announce that we're leaving the lobby
 	virtual void ResetGameStartTimer() = 0;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 20/12/2026 A client of a LAN game learns of the start countdown from the timer messages the host sends.
+	virtual Bool IsStartCountdown() = 0;
+#endif
 
 	// Possible result codes passed to On functions
 	enum ReturnType
@@ -341,6 +345,9 @@ public:
 //	virtual void RequestSlotList();																					///< Pump out the Slot info.
 	virtual void RequestLobbyLeave( Bool forced ) override;																///< Announce that we're leaving the lobby
 	virtual void ResetGameStartTimer() override;
+#if defined(GENONLINE)
+	virtual Bool IsStartCountdown() override;
+#endif
 
 	// On functions are (generally) the result of network traffic
 	virtual void OnGameList( LANGameInfo *gameList ) override;																							///< List of games
@@ -401,6 +408,7 @@ protected:
 	UnsignedInt					m_gameStartTime;
 #if defined(GENONLINE)
 	std::vector<UnsignedInt>	m_keptOut;	///< the addresses the host of this game refuses
+	UnsignedInt					m_startTimerEnd = 0;	///< when the start countdown a client last heard of ends
 #endif
 	Int									m_gameStartSeconds;
 

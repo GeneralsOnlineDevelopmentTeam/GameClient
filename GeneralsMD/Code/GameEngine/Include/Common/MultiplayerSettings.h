@@ -51,6 +51,11 @@ public:
 	RGBColor getRGBNightValue() const { return m_rgbValueNight; };
 	Color getColor() const { return m_color; }
 	Color getNightColor() const { return m_colorNight; }
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 20/12/2026 A colour marked wide slots only is offered by 12 slot games alone, so a mod can add colours to every game.
+	Bool isWideSlotsOnly() const { return m_wideSlotsOnly; }
+	void setWideSlotsOnly( Bool wideSlotsOnly ) { m_wideSlotsOnly = wideSlotsOnly; }
+#endif
 	void setColor( RGBColor rgb );
 	void setNightColor( RGBColor rgb );
 
@@ -62,6 +67,9 @@ private:
 	Color m_color;
 	RGBColor m_rgbValueNight;						///< RGB color value
 	Color m_colorNight;
+#if defined(GENONLINE)
+	Bool m_wideSlotsOnly;
+#endif
 };
 
 typedef std::map<Int, MultiplayerColorDefinition> MultiplayerColorList;

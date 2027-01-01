@@ -835,23 +835,44 @@ bool NetworkMesh::BeginLobbyKeys()
 
 void NetworkMesh::TickLobbyKeys(int64_t nowMs)
 {
-	// once a match is bound its keys are done, the roster does not change
-	if (!m_matchKeys.HasLocalKey() || m_matchKeys.IsActive())
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+	if (!m_matchKeys.HasLocalKey())
 	{
 		return;
 	}
 
-	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
-
-	// the key of a peer that is gone is dropped, it announces again when it is back
-	for (int64_t userID : m_matchKeys.GetPeerKeyUsers())
+	const bool bound = m_matchKeys.IsActive();
+	if (bound)
 	{
-		auto it = m_mapConnections.find(userID);
-		if (it == m_mapConnections.end() || !it->second.IsValid())
+		if (nowMs >= m_quickMatchKeyDeadlineMs)
 		{
-			m_matchKeys.DropPeer(userID);
-			m_keySync.erase(userID);
-			NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] Dropped the key of user %lld, it is no longer connected", static_cast<long long>(userID));
+			return;
+		}
+		auto* lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		if (!lobby || lobby->GetNetworkMeshForLobby() != this || lobby->GetLobbyJoinGeneration() != m_quickMatchKeyGeneration
+			|| lobby->GetCurrentLobby().lobbyID != m_quickMatchKeyLobbyID || lobby->GetCurrentMatchID() != m_matchKeys.GetMatchID())
+		{
+			m_quickMatchKeyDeadlineMs = 0;
+			return;
+		}
+	}
+	else
+	{
+		// An outcome unbinds the keys before the Quickmatch lobby is destroyed.
+		if (TheGenOnlineGame && TheGenOnlineGame->isQMGame() && TheGenOnlineGame->isGameInProgress())
+		{
+			return;
+		}
+		// the key of a peer that is gone is dropped, it announces again when it is back
+		for (int64_t userID : m_matchKeys.GetPeerKeyUsers())
+		{
+			auto it = m_mapConnections.find(userID);
+			if (it == m_mapConnections.end() || !it->second.IsValid())
+			{
+				m_matchKeys.DropPeer(userID);
+				m_keySync.erase(userID);
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] Dropped the key of user %lld, it is no longer connected", static_cast<long long>(userID));
+			}
 		}
 	}
 
@@ -860,15 +881,28 @@ void NetworkMesh::TickLobbyKeys(int64_t nowMs)
 	const std::vector<uint8_t> status = m_matchKeys.BuildStatus();
 	for (auto& entry : m_mapConnections)
 	{
+		if (bound && !m_matchKeys.ExpectsPeer(entry.first))
+		{
+			continue;
+		}
 		PlayerConnection& connection = entry.second;
 		if (connection.GetState() != EConnectionState::CONNECTED_DIRECT || !connection.CanSend())
 		{
-			m_keySync.erase(entry.first);
+			if (bound)
+			{
+				m_keySync[entry.first].retryAnnouncement = true;
+			}
+			else
+			{
+				m_keySync.erase(entry.first);
+			}
 			continue;
 		}
 
 		KeySync& sync = m_keySync[entry.first];
-		const bool announce = nowMs >= sync.nextAnnounceMs && !m_matchKeys.PeerHoldsAll(entry.first, self);
+		// A peer can lose the local key on a reconnect after its last acknowledgement.
+		const bool finalAnnouncement = bound && (sync.nextAnnounceMs == 0 || sync.retryAnnouncement);
+		const bool announce = nowMs >= sync.nextAnnounceMs && (finalAnnouncement || !m_matchKeys.PeerHoldsAll(entry.first, self));
 		const bool report = nowMs >= sync.nextStatusMs || status != sync.lastStatus;
 		if (!announce && !report)
 		{
@@ -886,6 +920,10 @@ void NetworkMesh::TickLobbyKeys(int64_t nowMs)
 			packet[0] = static_cast<BYTE>(ENetworkChannel::NETWORK_CHANNEL_KEYS);
 			memcpy(packet.data() + sizeof(ENetworkChannel), body.data(), body.size());
 			const EResult result = static_cast<EResult>(connection.SendFramed(packet.data(), packet.size(), k_nSteamNetworkingSend_ReliableNoNagle));
+			if (bound && pass == 0)
+			{
+				sync.retryAnnouncement = result != k_EResultOK;
+			}
 			if (result != k_EResultOK)
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] Could not send to user %lld, error %d", static_cast<long long>(entry.first), static_cast<int>(result));
@@ -963,11 +1001,28 @@ bool NetworkMesh::BeginMatchKeys()
 		return false;
 	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] Keys bound to match %llu with %zu peers", static_cast<unsigned long long>(lobby->GetCurrentMatchID()), peers.size());
+	if (lobby->GetCurrentLobby().lobby_type == ELobbyType::QuickMatch)
+	{
+		// The other player may still be waiting for the local key when the loading screen opens.
+		const int64_t nowMs = NowSteadyMs();
+		m_quickMatchKeyDeadlineMs = nowMs + 5000;
+		m_quickMatchKeyLobbyID = lobby->GetCurrentLobby().lobbyID;
+		m_quickMatchKeyGeneration = lobby->GetLobbyJoinGeneration();
+		m_keySync.clear();
+		TickLobbyKeys(nowMs);
+	}
 	return true;
+}
+
+std::vector<int64_t> NetworkMesh::GetKeyedPeers() const
+{
+	std::lock_guard<std::recursive_mutex> lock(m_mapConnectionsMutex);
+	return m_matchKeys.GetKeyedPeers();
 }
 
 void NetworkMesh::EndMatchKeys()
 {
+	m_quickMatchKeyDeadlineMs = 0;
 	m_matchKeys.EndMatch();
 }
 
@@ -2157,6 +2212,7 @@ void NetworkMesh::HoldUndeliveredAC(PlayerConnection& oldLink)
 
 void NetworkMesh::MarkMatchStartDone(int64_t nowMs)
 {
+	m_quickMatchKeyDeadlineMs = 0;
 	m_matchStartDoneMs = nowMs;
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
 	m_matchStartMatchID = pLobbyInterface != nullptr ? pLobbyInterface->GetCurrentMatchID() : 0;

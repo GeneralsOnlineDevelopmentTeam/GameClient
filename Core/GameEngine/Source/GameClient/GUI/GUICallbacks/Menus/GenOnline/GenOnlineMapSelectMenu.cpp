@@ -108,6 +108,7 @@ static const char *perPlayerGadgetsToHide[] =
 	nullptr
 };
 void positionStartSpots( AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
+void GenOnlineShowMapStartSpots( AsciiString map, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow);
 
 static void showGameSpyGameOptionsUnderlyingGUIElements( Bool show )
 {
@@ -136,7 +137,7 @@ void GenOnlineMapSelectMenuInit( WindowLayout *layout, void *userData )
 	winMapPreview = TheWindowManager->winGetWindowFromId(parent, winMapPreviewID);
 
 	MapSelectOptions options;
-	options.m_maxPlayers = TheGenOnlineGame->getSlotCount();
+	options.m_maxPlayers = GenOnlineOfferedSlotCount(TheGenOnlineGame);
 #if !defined(GENONLINE_ALLOW_ALL_SETTINGS_FOR_STATS_MATCHES)
 	bool bUseStats = TheGenOnlineGame->getUseStats();
 	//if stats are enabled, only official maps can be used
@@ -439,7 +440,7 @@ WindowMsgHandledType GenOnlineMapSelectMenuSystem( GameWindow *window, UnsignedI
 					{
 						winMapPreview->winClearStatus(WIN_STATUS_IMAGE);
 					}
-					positionStartSpots( asciiMap, buttonMapStartPosition, winMapPreview);
+					GenOnlineShowMapStartSpots( asciiMap, buttonMapStartPosition, winMapPreview);
 					mapSelectList.refreshLegend( asciiMap );
 				}
 				break;

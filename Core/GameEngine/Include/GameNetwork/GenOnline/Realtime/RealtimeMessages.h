@@ -1460,6 +1460,8 @@ struct MeshCheckResponseRequest : WireObject
 	int attempt = 0;
 	std::vector<int64_t> connected;
 	std::vector<int64_t> connecting;
+	// The peers that this client and the peer each hold the key of, which a service gating the start on keys counts as connected.
+	std::vector<int64_t> keyed;
 
 	template <class V> void Fields(V& v)
 	{
@@ -1467,6 +1469,7 @@ struct MeshCheckResponseRequest : WireObject
 		v("attempt", attempt);
 		v("connected", connected);
 		v("connecting", connecting);
+		v("keyed", keyed);
 	}
 };
 

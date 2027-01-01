@@ -51,6 +51,8 @@ public:
 	std::vector<int64_t> GetPeerKeyUsers() const;
 	/// True when peer reported holding the keys of every user in needed, peer itself excepted.
 	bool PeerHoldsAll(int64_t peer, const std::set<int64_t>& needed) const;
+	/// The peers whose key is held here and that reported holding the local key, in user id order.
+	std::vector<int64_t> GetKeyedPeers() const;
 	uint64_t GetMatchID() const { return m_matchID; }
 
 	bool Sign(const uint8_t* data, size_t len, uint8_t* signature) const;

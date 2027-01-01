@@ -49,6 +49,9 @@ const FieldParse MultiplayerColorDefinition::m_colorFieldParseTable[] =
 	{ "TooltipName",	INI::parseAsciiString,	nullptr,	offsetof( MultiplayerColorDefinition, m_tooltipName ) },
 	{ "RGBColor",			INI::parseRGBColor,			nullptr,	offsetof( MultiplayerColorDefinition, m_rgbValue ) },
 	{ "RGBNightColor",			INI::parseRGBColor,		nullptr,	offsetof( MultiplayerColorDefinition, m_rgbValueNight ) },
+#if defined(GENONLINE)
+	{ "WideSlotsOnly",	INI::parseBool,		nullptr,	offsetof( MultiplayerColorDefinition, m_wideSlotsOnly ) },
+#endif
 	{ nullptr,					nullptr,						nullptr,						0 }
 
 };
@@ -93,6 +96,9 @@ MultiplayerColorDefinition::MultiplayerColorDefinition()
 	m_rgbValueNight=m_rgbValue;
 	m_color = 0xFFFFFFFF;
 	m_colorNight = m_color;
+#if defined(GENONLINE)
+	m_wideSlotsOnly = FALSE;
+#endif
 }
 
 MultiplayerColorDefinition * MultiplayerSettings::getColor(Int which)
@@ -157,6 +163,9 @@ MultiplayerColorDefinition * MultiplayerColorDefinition::operator =(const Multip
 	m_color = other.getColor();
 	m_rgbValueNight = other.getRGBNightValue();
 	m_colorNight = other.getNightColor();
+#if defined(GENONLINE)
+	m_wideSlotsOnly = other.isWideSlotsOnly();
+#endif
 
 	return this;
 }

@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GenOnlineRealtime
@@ -47,64 +48,83 @@ inline std::string MatchmakingParamText(const nlohmann::json& params, const char
 	return std::string();
 }
 
+// A line for the player: the string table key, the English text with a %ls for each argument, and the arguments in UTF-8.
+struct MatchmakingText
+{
+	const char* key = "";
+	const wchar_t* fallback = L"";
+	std::vector<std::string> args;
+};
+
+inline MatchmakingText MakeMatchmakingText(const char* key, const wchar_t* fallback, std::vector<std::string> args = {})
+{
+	MatchmakingText text;
+	text.key = key;
+	text.fallback = fallback;
+	text.args = std::move(args);
+	return text;
+}
+
 // The quick match menu line of a MatchmakingStatus code. An unknown code shows the code itself.
-inline std::string MatchmakingStatusText(const std::string& code, const nlohmann::json& params)
+inline MatchmakingText MatchmakingStatusText(const std::string& code, const nlohmann::json& params)
 {
 	if (code == "matchmaking.queued")
 	{
-		return "Joined the queue.";
+		return MakeMatchmakingText("GO:QMSearching", L"Searching for a match.");
 	}
 	if (code == "matchmaking.searching")
 	{
-		return "Searching for players: " + std::to_string(MatchmakingParamInt(params, "players")) + " of " + std::to_string(MatchmakingParamInt(params, "desired")) + ".";
+		return MakeMatchmakingText("GO:QMPlayersFound", L"Found %ls of %ls players.",
+			{ std::to_string(MatchmakingParamInt(params, "players")), std::to_string(MatchmakingParamInt(params, "desired")) });
 	}
 	if (code == "matchmaking.expanding")
 	{
-		return "Widening the search.";
+		return MakeMatchmakingText("GO:QMWidening", L"Widening the search to more players.");
 	}
 	if (code == "matchmaking.grace_countdown")
 	{
-		return "Starting with the players found in " + std::to_string(MatchmakingParamInt(params, "seconds")) + " seconds.";
+		return MakeMatchmakingText("GO:QMGraceCountdown", L"Starting with the players found so far in %ls seconds.", { std::to_string(MatchmakingParamInt(params, "seconds")) });
 	}
 	if (code == "matchmaking.grace_cancelled")
 	{
-		return "Waiting for more players.";
+		return MakeMatchmakingText("GO:QMGraceCancelled", L"Waiting for more players.");
 	}
 	if (code == "matchmaking.creating")
 	{
 		const std::string map = MatchmakingParamText(params, "map");
-		return map.empty() ? std::string("Match found, creating the lobby.") : "Match found on " + map + ", creating the lobby.";
+		return map.empty() ? MakeMatchmakingText("GO:QMMatchFound", L"Match found. Setting it up.")
+			: MakeMatchmakingText("GO:QMMatchFoundOnMap", L"Match found on %ls. Setting it up.", { map });
 	}
 	if (code == "matchmaking.preparing")
 	{
-		return "Preparing the match.";
+		return MakeMatchmakingText("GO:QMPreparing", L"Connecting to the other players.");
 	}
 	if (code == "matchmaking.starting")
 	{
-		return "Starting in " + std::to_string(MatchmakingParamInt(params, "seconds")) + " seconds.";
+		return MakeMatchmakingText("GO:QMStarting", L"Starting in %ls seconds.", { std::to_string(MatchmakingParamInt(params, "seconds")) });
 	}
 	if (code == "matchmaking.left")
 	{
 		const std::string reason = MatchmakingParamText(params, "reason");
 		if (reason == "join_timeout")
 		{
-			return "You did not join the match in time and left matchmaking.";
+			return MakeMatchmakingText("GO:QMLeftJoinTimeout", L"You did not join the match in time, so the search stopped.");
 		}
 		if (reason == "setup_failed")
 		{
-			return "The match could not be set up. You left matchmaking.";
+			return MakeMatchmakingText("GO:QMLeftSetupFailed", L"The match could not be set up, so the search stopped. Search again when you're ready.");
 		}
 		if (reason == "stats_unavailable")
 		{
-			return "Your rating could not be loaded. You left matchmaking.";
+			return MakeMatchmakingText("GO:QMLeftStats", L"Your rating could not be loaded, so the search stopped. Try again in a few minutes.");
 		}
 		if (reason == "invalid_playlist")
 		{
-			return "The playlist is no longer available. You left matchmaking.";
+			return MakeMatchmakingText("GO:QMLeftPlaylist", L"This playlist is no longer available. Choose another one.");
 		}
-		return "You left matchmaking.";
+		return MakeMatchmakingText("GO:QMLeft", L"The search stopped.");
 	}
-	return "Matchmaking: " + code;
+	return MakeMatchmakingText("GO:QMStatusOther", L"Search: %ls", { code });
 }
 
 // The text of a refused matchmaking method. Returns an empty string for any other code, the caller logs an unknown one.
@@ -138,29 +158,29 @@ inline std::string MatchmakingFailureText(const std::string& code, const nlohman
 	return std::string();
 }
 
-inline std::string MatchRequeueText(const std::string& reason)
+inline MatchmakingText MatchRequeueText(const std::string& reason)
 {
 	if (reason == "player_left")
 	{
-		return "A player left. Searching again.";
+		return MakeMatchmakingText("GO:QMRequeuePlayerLeft", L"A player left. Searching again.");
 	}
 	if (reason == "lobby_gone")
 	{
-		return "The match lobby closed. Searching again.";
+		return MakeMatchmakingText("GO:QMRequeueCancelled", L"The match was cancelled. Searching again.");
 	}
 	if (reason == "mesh_incomplete")
 	{
-		return "Not every player could connect. Searching again.";
+		return MakeMatchmakingText("GO:QMRequeueNotConnected", L"Could not connect to every player. Searching again.");
 	}
 	if (reason == "join_timeout")
 	{
-		return "A player did not join in time. Searching again.";
+		return MakeMatchmakingText("GO:QMRequeueJoinTimeout", L"A player did not join in time. Searching again.");
 	}
 	if (reason == "setup_failed")
 	{
-		return "The match setup failed. Searching again.";
+		return MakeMatchmakingText("GO:QMRequeueSetupFailed", L"The match could not be set up. Searching again.");
 	}
-	return "Searching again.";
+	return MakeMatchmakingText("GO:QMRequeue", L"Searching again.");
 }
 
 // Turns positions in the playlist map list into the map indexes of the playlist. Returns false and an

@@ -91,6 +91,18 @@ inline bool GenOnlineMapFitsSlots(int mapPlayers, int slots)
 	return mapPlayers <= slots;
 }
 
+// The start position markers a map preview shows, never more than the game offers slots or the screen has markers.
+inline int GenOnlineStartSpotCount(int mapPlayers, int offeredSlots)
+{
+	int shown = mapPlayers < offeredSlots ? mapPlayers : offeredSlots;
+	if (shown > GENONLINE_MAX_SLOTS)
+		shown = GENONLINE_MAX_SLOTS;
+	return shown < 0 ? 0 : shown;
+}
+
+// The slots the online setup screen offers while it draws a map preview, 12 everywhere else.
+int GenOnlineStartSpotLimit();
+
 // The layout of a screen for the slot count, the 12 slot variant ends its file name in 12.
 // Returns false when out is too small.
 inline bool GenOnlineSlotLayoutName(char *out, size_t outLen, const char *layout, int slots)

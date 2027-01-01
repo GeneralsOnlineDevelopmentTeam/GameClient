@@ -74,7 +74,14 @@ void INI::parseMultiplayerColorDefinition( INI* ini )
 	ini->initFromINI( &parsed, parsed.getFieldParse() );
 	multiplayerColorDefinition = TheMultiplayerSettings->findMultiplayerColorDefinitionByName( parsed.getTooltipName() );
 	if( multiplayerColorDefinition == nullptr )
+	{
 		multiplayerColorDefinition = TheMultiplayerSettings->newMultiplayerColorDefinition( name );
+	}
+	else
+	{
+		// GenOnline @bugfix arcticdolphin 20/12/2026 A colour that is already loaded keeps its wide slots flag, so a mod colour with a GenOnline tooltip name stays in 8 slot games.
+		parsed.setWideSlotsOnly( multiplayerColorDefinition->isWideSlotsOnly() );
+	}
 	*multiplayerColorDefinition = parsed;
 #else
 	multiplayerColorDefinition = TheMultiplayerSettings->findMultiplayerColorDefinitionByName( name );

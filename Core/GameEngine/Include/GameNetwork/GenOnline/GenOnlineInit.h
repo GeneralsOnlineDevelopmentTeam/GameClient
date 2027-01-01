@@ -223,7 +223,7 @@ private:
 	void DisconnectPeer(int64_t lobbyID, int64_t userID);
 	// Queues the request while the hub is not ready, OnHubReady sends it.
 	void FireRequestSignalling(int64_t targetUserID, std::optional<int> failedAttempt);
-	void CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting);
+	void CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting, std::vector<int64_t>& keyed);
 	void RegisterPeerHandlers();
 
 	// Sends one try of a hub call. A standby Result parks it in m_standbyHubCalls.

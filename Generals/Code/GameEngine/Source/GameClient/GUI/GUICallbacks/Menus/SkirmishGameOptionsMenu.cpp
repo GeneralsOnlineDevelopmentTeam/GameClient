@@ -864,7 +864,13 @@ void positionStartSpots( AsciiString mapName, GameWindow *buttonMapStartPosition
 
 		AsciiString waypointName;
 		Int i = 0;
-		for(; i < mmd.m_numPlayers && mmd.m_isMultiplayer; ++i )
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 20/12/2026 A map shows no more start markers than the screen has or the game offers slots, so a stale map cache or an 8 slot lobby leaves the extra ones hidden.
+		const Int shownSpots = GenOnlineStartSpotCount(mmd.m_numPlayers, GenOnlineStartSpotLimit());
+#else
+		const Int shownSpots = mmd.m_numPlayers;
+#endif
+		for(; i < shownSpots && mmd.m_isMultiplayer; ++i )
 		{
 			waypointName.format("Player_%d_Start", i+1); // start pos waypoints are 1-based
 			WaypointMap::iterator wmIt = mmd.m_waypoints.find(waypointName);
@@ -1171,6 +1177,13 @@ static void handleTeamSelection(int index)
 //-------------------------------------------------------------------------------------------------
 void InitSkirmishGameGadgets()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 01/01/2027 A layout with fewer slots than the last one leaves no markers of the destroyed layout behind.
+	for (Int marker = 0; marker < MAX_SLOTS; ++marker)
+	{
+		buttonMapStartPosition[marker] = nullptr;
+	}
+#endif
 	//Initialize the gadget IDs
 	parentSkirmishGameOptionsID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:SkirmishGameOptionsMenuParent" );
 	buttonExitID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:ButtonBack" );
@@ -1442,13 +1455,16 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 #if defined(GENONLINE)
 	// GenOnline @feature arcticdolphin 11/12/2026 The game has the slots of the layout the shell opened.
 	const Int layoutSlots = GenOnlineLayoutSlotCount(layout->getFilename().str());
-	TheSkirmishGameInfo->setSlotCount(layoutSlots);
 	s_skirmishLayout = layout;
 #endif
   Int localIP = TheSkirmishGameInfo->getSlot(0)->getIP();
 	TheSkirmishGameInfo->setLocalIP(localIP);
 
   TheSkirmishGameInfo->enterGame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The slot count is set after entering the game, whose reset sets it back to 8.
+	TheSkirmishGameInfo->setSlotCount(layoutSlots);
+#endif
 
   EnableSlotListUpdates(FALSE);
 	//initialize the gadgets

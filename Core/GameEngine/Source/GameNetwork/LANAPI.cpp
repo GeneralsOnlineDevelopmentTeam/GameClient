@@ -880,7 +880,22 @@ void LANAPI::ResetGameStartTimer()
 {
 	m_gameStartTime = 0;
 	m_gameStartSeconds = 0;
+#if defined(GENONLINE)
+	m_startTimerEnd = 0;
+#endif
 }
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 20/12/2026 The start countdown runs on the host timer and on a client for the seconds the last timer message announced.
+Bool LANAPI::IsStartCountdown()
+{
+	if (AmIHost())
+	{
+		return m_gameStartTime != 0;
+	}
+	return m_startTimerEnd != 0 && (Int)(m_startTimerEnd - timeGetTime()) > 0;
+}
+#endif
 
 void LANAPI::RequestGameStartTimer( Int seconds )
 {
@@ -957,15 +972,15 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 	// Create the local game object
 	m_inLobby = false;
 	LANGameInfo *myGame = NEW LANGameInfo;
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 11/12/2026 A host with the 12 slot permission hosts a 12 slot game.
-	myGame->setSlotCount(GenOnlineHostSlotCount());
-#endif
-
 	myGame->setSeed(GetTickCount());
 
 //	myGame->setInProgress(false);
 	myGame->enterGame();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 A host with the 12 slot permission hosts a 12 slot game.
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The slot count is set after entering the game, whose reset sets it back to 8.
+	myGame->setSlotCount(GenOnlineHostSlotCount());
+#endif
 	UnicodeString s;
 	s.format(L"%8.8X%8.8X", m_localIP, myGame->getSeed());
 	if (gameName.isEmpty())

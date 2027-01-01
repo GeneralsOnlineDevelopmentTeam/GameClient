@@ -400,7 +400,7 @@ namespace
 		const StatsLobbyScreen& screen = target.screen;
 		if (position < -1 || position >= MAX_SLOTS)
 		{
-			return badRequest(message, "start_position must be -1 to 7");
+			return badRequest(message, "start_position must be -1 to 11");
 		}
 		const MapMetaData* map = (TheMapCache != NULL) ? TheMapCache->findMap(screen.game->getMap()) : NULL;
 		if (map != NULL && position >= map->m_numPlayers)
