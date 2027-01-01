@@ -206,6 +206,10 @@ protected:
 public:
 	static void				_Init();
 	static void				_Shutdown();
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 The sprite path of the sorting pool turns its particles with this table.
+	static const Vector3 *	Get_Quad_Corners(unsigned char orientation) { return _QuadVertexLocationOrientationTable[orientation]; }
+#endif
 
 private:
 	static Vector3 _TriVertexLocationOrientationTable[256][3];

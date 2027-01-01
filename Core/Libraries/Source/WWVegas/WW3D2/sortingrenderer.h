@@ -45,6 +45,11 @@ public:
 		unsigned short min_vertex_index,
 		unsigned short vertex_count);
 
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 Takes sprites of GenOnlineParticleSprites, which have no vertex buffer until the pool draws.
+	static void Insert_Sprites(unsigned group, unsigned first, unsigned count);
+#endif
+
 	static void Flush();
 	static void Deinit();
 

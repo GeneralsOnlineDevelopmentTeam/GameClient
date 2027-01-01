@@ -49,6 +49,9 @@
 #if defined(GENONLINE)
 // GenOnline @performance bobtista 22/12/2026 Sorted triangle batching helper.
 #include "GenOnlineSortedBatch.h"
+// GenOnline @performance Ronin 01/01/2027 Particle sprites and the sort of the pool.
+#include "GenOnlineDepthSort.h"
+#include "GenOnlineParticleSprites.h"
 #include <vector>
 #endif
 #include <Utility/cmath_adapter.h>
@@ -87,6 +90,7 @@ bool operator <=(const TempIndexStruct &l, const TempIndexStruct &r) { return l.
 bool operator >(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z > r.z; }
 bool operator >=(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z >= r.z; }
 bool operator ==(const TempIndexStruct &l, const TempIndexStruct &r) { return l.z == r.z; }
+#if !defined(GENONLINE)
 // ----------------------------------------------------------------------------
 static
 void InsertionSort(TempIndexStruct *begin, TempIndexStruct *end)
@@ -155,6 +159,8 @@ void Sort(TempIndexStruct *begin, TempIndexStruct *end)
 	}
 }
 
+#endif
+
 // ----------------------------------------------------------------------------
 
 class SortingNodeStruct
@@ -170,6 +176,12 @@ public:
 	unsigned short min_vertex_index;		// First index used in the vb
 	unsigned short vertex_count;			// Number of vertices used in vb
 	RenderSortedBatchState render_backend_state;
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 A node holds either triangles of a sorting buffer or, with a sprite_count, particle sprites.
+	unsigned sprite_group;
+	unsigned first_sprite;
+	unsigned sprite_count;
+#endif
 };
 
 typedef std::list<SortingNodeStruct*> SortingNodeStructList;
@@ -246,6 +258,10 @@ void SortingRendererClass::Insert_Triangles(
 	state->polygon_count=polygon_count;
 	state->min_vertex_index=min_vertex_index;
 	state->vertex_count=vertex_count;
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 A reused node may have held sprites.
+	state->sprite_count=0;
+#endif
 	state->render_backend_state = Make_Render_Backend_Sorted_State(state->sorting_state);
 
 	if (bounding_sphere.Is_Valid())
@@ -300,6 +316,31 @@ void SortingRendererClass::Insert_Triangles(
 {
 	Insert_Triangles(SphereClass(),start_index,polygon_count,min_vertex_index,vertex_count);
 }
+
+#if defined(GENONLINE)
+// GenOnline @performance Ronin 01/01/2027 The node takes the current render state, and Flush_Sorting_Pool writes the vertices.
+void SortingRendererClass::Insert_Sprites(unsigned group, unsigned first, unsigned count)
+{
+	DX8_RECORD_SORTING_RENDER(count*2,count*4);
+
+	SortingNodeStruct* state=Get_Sorting_Struct();
+
+	Renderer::Capture_Legacy_Render_State_For_Sorted_Draw(state->sorting_state);
+	state->sorting_state.index_buffer_type=BUFFER_TYPE_DYNAMIC_SORTING;
+	state->sorting_state.vertex_buffer_types[0]=BUFFER_TYPE_DYNAMIC_SORTING;
+
+	state->start_index=0;
+	state->polygon_count=count*2;
+	state->min_vertex_index=0;
+	state->vertex_count=count*4;
+	state->sprite_group=group;
+	state->first_sprite=first;
+	state->sprite_count=count;
+	state->render_backend_state = Make_Render_Backend_Sorted_State(state->sorting_state);
+	state->transformed_center = Vector3(0.0f, 0.0f, 0.0f);
+	unsorted_list.push_back(state);
+}
+#endif
 
 // ----------------------------------------------------------------------------
 //
@@ -521,6 +562,30 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		unsigned vertex_array_offset=0;
 		for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
 			SortingNodeStruct* state=overlapping_nodes[node_id];
+#if defined(GENONLINE)
+			// GenOnline @performance Ronin 01/01/2027 Both triangles of a sprite have the same depth, so they stay together in the sort.
+			if (state->sprite_count != 0)
+			{
+				const GenOnlineParticleSprite* sprites=GenOnlineParticleSprites::Write_Vertices(state->sprite_group,state->first_sprite,state->sprite_count,dest_verts);
+				for (unsigned i=0;i<state->sprite_count;++i)
+				{
+					const unsigned short corner=(unsigned short)(vertex_array_offset + i*4);
+					TempIndexStruct* pair=tis + polygon_array_offset + i*2;
+					pair[0].tri.i=corner;
+					pair[0].tri.j=corner + 1;
+					pair[0].tri.k=corner + 2;
+					pair[1].tri.i=corner + 2;
+					pair[1].tri.j=corner + 3;
+					pair[1].tri.k=corner;
+					pair[0].idx=pair[1].idx=(unsigned short)node_id;
+					pair[0].z=pair[1].z=sprites[i].z;
+				}
+				dest_verts+=state->vertex_count;
+				polygon_array_offset+=state->polygon_count;
+				vertex_array_offset+=state->vertex_count;
+				continue;
+			}
+#endif
 			VertexFormatXYZNDUV2* src_verts=nullptr;
 			SortingVertexBufferClass* vertex_buffer=static_cast<SortingVertexBufferClass*>(state->sorting_state.vertex_buffers[0]);
 			WWASSERT(vertex_buffer);
@@ -607,7 +672,12 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 Sorts by 11 bits of the depth at a time, which takes a fraction of the time of a comparison sort.
+	tis=GenOnlineDepthSort(tis, overlapping_polygon_count);
+#else
 	Sort(tis, tis + overlapping_polygon_count);
+#endif
 #if defined(GENONLINE)
 	if (genonline_batch)
 	{
@@ -730,6 +800,13 @@ void SortingRendererClass::Flush()
 
 		if ((state->sorting_state.index_buffer_type==BUFFER_TYPE_SORTING || state->sorting_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) &&
 			(state->sorting_state.vertex_buffer_types[0]==BUFFER_TYPE_SORTING || state->sorting_state.vertex_buffer_types[0]==BUFFER_TYPE_DYNAMIC_SORTING)) {
+#if defined(GENONLINE)
+			// GenOnline @performance Ronin 01/01/2027 Indices have 16 bits, so a full pool draws before it takes another node.
+			if (overlapping_vertex_count + state->vertex_count > DynamicVBAccessClass::MAX_VERTEX_COUNT)
+			{
+				Flush_Sorting_Pool();
+			}
+#endif
 			Insert_To_Sorting_Pool(state);
 		}
 		else {
@@ -747,6 +824,11 @@ void SortingRendererClass::Flush()
 	Renderer::Set_Triangle_Draw_Enabled(_EnableTriangleDraw);
 	Flush_Sorting_Pool();
 	Renderer::Set_Triangle_Draw_Enabled(old_enable);
+
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 The pool has drawn every sprite.
+	GenOnlineParticleSprites::Clear();
+#endif
 
 	Renderer::Set_Index_Buffer(nullptr,0);
 	Renderer::Set_Vertex_Buffer(nullptr);
@@ -788,6 +870,11 @@ void SortingRendererClass::Deinit()
 		delete clean_list.front();
 		clean_list.pop_front();
 	}
+
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 Releases the textures of sprites that were never drawn.
+	GenOnlineParticleSprites::Clear();
+#endif
 
 	delete[] temp_index_array;
 	temp_index_array=nullptr;

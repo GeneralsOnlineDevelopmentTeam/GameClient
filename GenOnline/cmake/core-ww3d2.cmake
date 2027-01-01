@@ -59,3 +59,6 @@ endif()
 
 # The sorting pool batches its depth sorted triangles when GENONLINE_PARTICLE_BATCH is set.
 list(APPEND WW3D2_SRC GenOnlineSortedBatch.cpp GenOnlineSortedBatch.h)
+
+# Camera facing particles reach the sorting pool as one record each.
+list(APPEND WW3D2_SRC GenOnlineDepthSort.h GenOnlineParticleSprites.cpp GenOnlineParticleSprites.h)

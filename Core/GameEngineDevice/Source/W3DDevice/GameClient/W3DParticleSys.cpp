@@ -38,6 +38,11 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/Renderer.h"
 #include "WW3D2/textureatlas.h"
+#if defined(GENONLINE)
+// GenOnline @performance Ronin 01/01/2027 Particle sprites for the sorting pool.
+#include "WW3D2/GenOnlineParticleSprites.h"
+#include "WW3D2/dx8wrapper.h"
+#endif
 #include <Utility/algorithm_adapter.h>
 
 
@@ -243,6 +248,12 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 	const Bool useShaderPipeline = Renderer::Has_Shader_Pipeline();
 
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 The sprites are kept in view space.
+	Matrix4x4 spriteView;
+	Renderer::Get_Transform(RenderTransform_View, spriteView);
+#endif
+
 	ParticleSystemManager::ParticleSystemList &particleSysList = TheParticleSystemManager->getAllParticleSystems();
 	for( ParticleSystemManager::ParticleSystemListIt it = particleSysList.begin(); it != particleSysList.end(); ++it)
 	{
@@ -324,6 +335,41 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 		const Bool useSharedBlendMode = usesSharedBlendMode(shaderType, useTextureAtlas);
 		const ShaderClass shader = getParticleShader(shaderType, useSharedBlendMode);
+
+#if defined(GENONLINE)
+		// GenOnline @performance Ronin 01/01/2027 Blended particles that face the camera go to the sorting pool as one record each and skip the point buffers.
+		if (!useShaderPipeline &&
+			sys->isUsingParticles() &&
+			sys->getParticleAlignment() == ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD &&
+			GenOnlineParticleSprites::Can_Sort(shader))
+		{
+			UnsignedInt uvRectIndex = 0;
+			GenOnlineParticleSprite *sprite = GenOnlineParticleSprites::Open(texture.Peek(), shader, uvRect, particleCount, uvRectIndex);
+			for (Particle *p = sys->getFirstParticle(); p; p = p->m_systemNext)
+			{
+				if (p->isCulled())
+					continue;
+
+				const Coord3D *position = p->getPosition();
+				const Vector4 center = spriteView * Vector3(position->x, position->y, position->z);
+				sprite->x = center.X;
+				sprite->y = center.Y;
+				sprite->z = center.Z;
+				sprite->size = p->getSize();
+				sprite->color = DX8Wrapper::Convert_Color_Clamp(getVertexColor(*p->getColor(), p->getAlpha(), shaderType, useSharedBlendMode));
+				sprite->uvRect = uvRectIndex;
+				sprite->orientation = (uint8)(p->getAngle() * 255.0f / (2.0f * PI));
+				++sprite;
+			}
+
+			m_onScreenParticleCount += particleCount;
+			if (sys->getPriority() == AREA_EFFECT && sys->isFieldParticle())
+			{
+				m_fieldParticleCount += particleCount;
+			}
+			continue;
+		}
+#endif
 
 		const Bool canBatch = sys->isUsingParticles();
 		const Bool batchDone = finishedBatch(*sys, texture, shader);
@@ -498,6 +544,11 @@ void W3DParticleSystemManager::doParticles(RenderInfoClass &rinfo)
 
 	// TheSuperHackers @info Flush the last batch if one is pending.
 	flushParticleBatch(rinfo, pointCount);
+
+#if defined(GENONLINE)
+	// GenOnline @performance Ronin 01/01/2027 Every particle system has added its sprites.
+	GenOnlineParticleSprites::Submit();
+#endif
 
 		/// @todo lorenzen sez: this should be debug only:
 	TheParticleSystemManager->setOnScreenParticleCount(m_onScreenParticleCount);
