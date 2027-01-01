@@ -45,16 +45,58 @@ TEST(GenOnlineSignInDiscovery, CustomServerKeepsItsOwnOriginAsIssuer)
 	EXPECT_FALSE(Parse("https://login.generals.online/", "https://play.example.org", error));
 }
 
-TEST(GenOnlineSignInDiscovery, LiveReadsDiscoveryFromItsSignInHost)
+TEST(GenOnlineSignInDiscovery, TestMirrorsAcceptTheMainTestRouteAsIssuer)
 {
-	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://api.generals.online"), "https://login.generals.online/.well-known/openid-configuration");
-	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://api.go.oldanal.com"), "https://login.generals.online/.well-known/openid-configuration");
+	std::string error;
+	EXPECT_EQ(ServiceConnection::SignInIssuer("https://api-test.go.oldanal.com"), "https://api-test.generals.online");
+	EXPECT_TRUE(Parse("https://api-test.generals.online/", "https://api-test.go.killtoll.dad", error)) << error;
+	EXPECT_FALSE(Parse("https://api-test.go.killtoll.dad/", "https://api-test.go.killtoll.dad", error));
 }
 
-TEST(GenOnlineSignInDiscovery, OtherServicesReadDiscoveryFromTheirOwnOrigin)
+using Hosts = std::vector<std::string>;
+
+TEST(GenOnlineSignInDiscovery, LiveSignsInOnItsSignInHost)
 {
-	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://api-test.generals.online"), "https://api-test.generals.online/.well-known/openid-configuration");
-	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://play.example.org"), "https://play.example.org/.well-known/openid-configuration");
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api.generals.online"), Hosts({"https://login.generals.online"}));
+	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://login.generals.online"), "https://login.generals.online/.well-known/openid-configuration");
+}
+
+TEST(GenOnlineSignInDiscovery, LiveMirrorsTryTheirOwnLoginPathBeforeTheIssuer)
+{
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api.go.oldanal.com"), Hosts({"https://api.go.oldanal.com/login", "https://login.generals.online"}));
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api.go.killtoll.dad"), Hosts({"https://api.go.killtoll.dad/login", "https://login.generals.online"}));
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api.go.youbantoo.club"), Hosts({"https://api.go.youbantoo.club/login", "https://login.generals.online"}));
+}
+
+TEST(GenOnlineSignInDiscovery, TestMirrorsTryThemselvesBeforeTheIssuer)
+{
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api-test.go.oldanal.com"), Hosts({"https://api-test.go.oldanal.com", "https://api-test.generals.online"}));
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api-test.generals.online"), Hosts({"https://api-test.generals.online"}));
+}
+
+TEST(GenOnlineSignInDiscovery, OtherServicesSignInOnTheirOwnOrigin)
+{
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://play.example.org"), Hosts({"https://play.example.org"}));
+	EXPECT_EQ(ServiceConnection::SignInHosts("https://api.go.example.org"), Hosts({"https://api.go.example.org"}));
+}
+
+TEST(GenOnlineSignInDiscovery, EndpointsOnTheIssuerMoveToTheHostThatAnswered)
+{
+	const std::string issuer = "https://login.generals.online";
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://login.generals.online/oauth/token", issuer, "https://api.go.youbantoo.club/login"), "https://api.go.youbantoo.club/login/oauth/token");
+	EXPECT_EQ(ServiceConnection::SignInDiscoveryURL("https://api.go.youbantoo.club/login"), "https://api.go.youbantoo.club/login/.well-known/openid-configuration");
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://login.generals.online/oauth/token", issuer, issuer), "https://login.generals.online/oauth/token");
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://api-test.generals.online/oauth/revoke", "https://api-test.generals.online", "https://api-test.go.oldanal.com"), "https://api-test.go.oldanal.com/oauth/revoke");
+}
+
+TEST(GenOnlineSignInDiscovery, EndpointsOnOtherHostsStayWhereTheyAre)
+{
+	const std::string issuer = "https://login.generals.online";
+	const std::string mirror = "https://api.go.oldanal.com/login";
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("", issuer, mirror), "");
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://accounts.example.org/oauth/token", issuer, mirror), "https://accounts.example.org/oauth/token");
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://login.generals.online.example.org/oauth/token", issuer, mirror), "https://login.generals.online.example.org/oauth/token");
+	EXPECT_EQ(ServiceConnection::ThroughSignInHost("https://login.generals.online", issuer, mirror), "https://login.generals.online");
 }
 
 TEST(GenOnlineSignInDiscovery, LiveAcceptsTheEndpointsOfItsSignInHost)

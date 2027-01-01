@@ -30,14 +30,20 @@ std::vector<std::string> MatchDataProxyHosts();
 std::string ThroughMatchDataProxy(const std::string& signedURL, const std::string& proxyHost);
 // The token issuer the service at origin must announce, without a trailing slash
 std::string SignInIssuer(const std::string& origin);
-// The discovery document of the service at origin, read from its issuer so the browser sign-in runs on the host the providers know
-std::string SignInDiscoveryURL(const std::string& origin);
+// The bases the game reaches the sign-in of the service at origin on, in order: the mirror route's own sign-in base, then the issuer
+std::vector<std::string> SignInHosts(const std::string& origin);
+// The discovery document on a base from SignInHosts
+std::string SignInDiscoveryURL(const std::string& signInHost);
+// An endpoint of the discovery document on the issuer moved to signInHost, any other endpoint unchanged
+std::string ThroughSignInHost(const std::string& endpoint, const std::string& issuer, const std::string& signInHost);
 std::string RouteHost(const std::string& route);
 // https and wss on the base host and port, http and ws instead when the base is http on a loopback host
 bool IsTrustedServiceURL(const std::string& url, const std::string& base, bool websocket);
 // wss address of the realtime hub on the host of a service base, ws for a loopback http base, empty for any other base
 std::string RealtimeHubURLForBase(const std::string& base);
 std::string RequestURLForLog(const std::string& url, const std::string& serviceBase);
+// A response body with a token or a device code, which never goes to the log.
+bool HoldsCredential(std::string body);
 // The anonymous compatibility GET of this build, which every route check sends
 std::string CompatibilityProbePath();
 // Verified TLS (not in _DEBUG builds), no redirects, no embedded credentials, direct connection, HTTPS or WSS only, or HTTP or WS on a loopback host.

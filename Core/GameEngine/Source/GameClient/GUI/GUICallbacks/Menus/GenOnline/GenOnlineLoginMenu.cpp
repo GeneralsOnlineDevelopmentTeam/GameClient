@@ -402,16 +402,25 @@ static GameWindow *textEntryDay =				NULL;
 static GameWindow *textEntryYear =				NULL;
 
 // GenOnline @feature arcticdolphin 08/11/2026 GO sign-in screen, and a layout without these windows falls back to the message box login.
+// GenOnline @feature arcticdolphin 17/12/2026 The sign-in dialog in GenOnlineSignInDialog.cpp holds the saved accounts, so this screen only signs in with the default one.
 static Bool signInScreen = FALSE;
 static GameWindow *staticTextSignInStatus =		NULL;
-static GameWindow *buttonUseAnotherAccount =	NULL;
 static GameWindow *buttonSignInCancel =				NULL;
 static ELoginStage shownSignInStage = ELoginStage::None;
-static void showSignInState( ELoginStage stage )
+
+static void updateSignInScreen( Bool force )
 {
+	if (!signInScreen || buttonPushed)
+		return;
+
 	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	if (pAuthInterface == nullptr)
 		return;
+
+	const ELoginStage stage = pAuthInterface->GetLoginStage();
+	if (!force && stage == shownSignInStage)
+		return;
+	shownSignInStage = stage;
 
 	UnicodeString status;
 	if (stage == ELoginStage::Failed)
@@ -428,320 +437,23 @@ static void showSignInState( ELoginStage stage )
 	buttonSignInCancel->winHide(stage == ELoginStage::Failed);
 }
 
-// GenOnline @bugfix arcticdolphin 17/11/2026 A saved login usually refreshes in a moment and moves on, so Use another account
-// waits this long into the refresh before it shows, so a quick refresh no longer flashes it up and away.
-static const UnsignedInt USE_ANOTHER_ACCOUNT_DELAY_MS = 1000;
-static UnsignedInt shownSignInStageSince = 0;
-
-static void refreshSignInState( ELoginStage stage, Bool force )
+static Bool findSignInScreen()
 {
-	const UnsignedInt now = timeGetTime();
-	const Bool changed = stage != shownSignInStage;
-	if (changed)
-	{
-		shownSignInStage = stage;
-		shownSignInStageSince = now;
-	}
-	if (force || changed)
-		showSignInState(stage);
-
-	const Bool offerAnotherAccount = stage == ELoginStage::SavedLogin && now - shownSignInStageSince >= USE_ANOTHER_ACCOUNT_DELAY_MS;
-	if (buttonUseAnotherAccount->winIsHidden() == offerAnotherAccount)
-		buttonUseAnotherAccount->winHide(!offerAnotherAccount);
-}
-
-static void updateSignInScreen( Bool force )
-{
-	if (!signInScreen || buttonPushed)
-		return;
-
-	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	if (pAuthInterface == nullptr)
-		return;
-
-	refreshSignInState(pAuthInterface->GetLoginStage(), force);
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 The sign-in screen and the sign-in dialog share these windows, and only one of them is up at a time.
-static Bool findSignInWindows( GameWindow *parent, const char *statusName, const char *useAnotherAccountName, const char *cancelName )
-{
-	staticTextSignInStatus = TheWindowManager->winGetWindowFromId( parent, NAMEKEY(statusName) );
-	buttonUseAnotherAccount = TheWindowManager->winGetWindowFromId( parent, NAMEKEY(useAnotherAccountName) );
-	buttonSignInCancel = TheWindowManager->winGetWindowFromId( parent, NAMEKEY(cancelName) );
-	if (staticTextSignInStatus == NULL || buttonUseAnotherAccount == NULL || buttonSignInCancel == NULL)
+	staticTextSignInStatus = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("GameSpyLoginProfile.wnd:StaticTextSignInStatus") );
+	GameWindow *buttonUseAnotherAccount = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("GameSpyLoginProfile.wnd:ButtonUseAnotherAccount") );
+	buttonSignInCancel = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("GameSpyLoginProfile.wnd:ButtonCancel") );
+	if (staticTextSignInStatus == NULL || buttonSignInCancel == NULL)
 	{
 		return FALSE;
 	}
+	if (buttonUseAnotherAccount != NULL)
+	{
+		buttonUseAnotherAccount->winHide(TRUE);
+	}
 
-	GadgetButtonSetText(buttonUseAnotherAccount, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInUseAnotherAccount", L"Use another account"));
 	GadgetButtonSetText(buttonSignInCancel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:Cancel", L"Cancel"));
 	GadgetStaticTextSetText(staticTextSignInStatus, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInSigningIn", L"Signing in..."));
 	return TRUE;
-}
-
-static Bool findSignInScreen()
-{
-	return findSignInWindows( NULL, "GameSpyLoginProfile.wnd:StaticTextSignInStatus", "GameSpyLoginProfile.wnd:ButtonUseAnotherAccount",
-		"GameSpyLoginProfile.wnd:ButtonCancel" );
-}
-
-// GenOnline @feature arcticdolphin 09/11/2026 GO sign-in dialog: one modal card over the main menu for the version check, errors and the sign-in.
-enum SignInDialogStep
-{
-	SIGN_IN_DIALOG_CHECKING,
-	SIGN_IN_DIALOG_ERROR,
-	SIGN_IN_DIALOG_SIGN_IN
-};
-
-static WindowLayout *signInDialogLayout = NULL;
-static GameWindow *signInDialogRoot = NULL;
-static GameWindow *signInDialogMessage = NULL;
-static SignInDialogStep signInDialogStep = SIGN_IN_DIALOG_CHECKING;
-static GameWinMsgBoxFunc signInDialogCancelFunc = NULL;
-
-static void showSignInDialogStep( SignInDialogStep step, const UnicodeString &status, const UnicodeString &message )
-{
-	signInDialogStep = step;
-	GadgetStaticTextSetText(staticTextSignInStatus, status);
-	GadgetStaticTextSetText(signInDialogMessage, message);
-	buttonUseAnotherAccount->winHide(TRUE);
-	buttonSignInCancel->winHide(FALSE);
-	if (step == SIGN_IN_DIALOG_ERROR)
-		GadgetButtonSetText(buttonSignInCancel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:Ok", L"OK"));
-	else
-		GadgetButtonSetText(buttonSignInCancel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:Cancel", L"Cancel"));
-}
-
-static void updateSignInDialog( Bool force )
-{
-	if (signInDialogLayout == NULL || signInDialogStep != SIGN_IN_DIALOG_SIGN_IN)
-		return;
-
-	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	if (pAuthInterface == nullptr)
-		return;
-
-	refreshSignInState(pAuthInterface->GetLoginStage(), force);
-}
-
-// The auth keeps this callback after the dialog closes until the next login registers its own, so it only acts while the dialog is up
-static void signInDialogLoginCallback( ELoginResult loginResult )
-{
-	if (signInDialogLayout == NULL || signInDialogStep != SIGN_IN_DIALOG_SIGN_IN)
-		return;
-
-	if (loginResult == ELoginResult::Success)
-	{
-		ClearGSMessageBoxes();
-		GOSignInDialogDestroy();
-		SignalGenOnlineShellLogin();
-		TheShell->push("Menus/GenOnlineWelcomeMenu.wnd");
-	}
-	else if (loginResult == ELoginResult::Failed)
-	{
-		GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-		UnicodeString title = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInFailed", L"Login failed.");
-		UnicodeString text;
-		if (pAuthInterface != nullptr && !pAuthInterface->GetLoginFailureTitle().empty())
-		{
-			title = UnicodeString(pAuthInterface->GetLoginFailureTitle().c_str());
-			text = UnicodeString(pAuthInterface->GetLoginFailureText().c_str());
-		}
-		ClearGSMessageBoxes();
-		GOSignInDialogShowError(title, text, GenOnlineCancelPatchCheckCallbackAndReopenDropdown);
-	}
-}
-
-static void signInDialogPressed( GameWindow *control )
-{
-	if (control == buttonSignInCancel)
-	{
-		if (signInDialogStep == SIGN_IN_DIALOG_SIGN_IN)
-		{
-			GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-			if (pAuthInterface != nullptr)
-				pAuthInterface->CancelLogin();
-			GenOnlineCancelPatchCheckCallbackAndReopenDropdown();
-			return;
-		}
-		GameWinMsgBoxFunc cancelFunc = signInDialogCancelFunc;
-		if (cancelFunc != NULL)
-			cancelFunc();
-		else
-			GenOnlineCancelPatchCheckCallbackAndReopenDropdown();
-		return;
-	}
-
-	if (signInDialogStep != SIGN_IN_DIALOG_SIGN_IN)
-		return;
-
-	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	if (pAuthInterface == nullptr)
-		return;
-
-	if (control == buttonUseAnotherAccount)
-	{
-		pAuthInterface->UseAnotherAccount();
-		updateSignInDialog(FALSE);
-		return;
-	}
-}
-
-static WindowMsgHandledType signInDialogSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	switch (msg)
-	{
-		case GWM_INPUT_FOCUS:
-		{
-			if (mData1 == TRUE)
-				*(Bool *)mData2 = TRUE;
-			return MSG_HANDLED;
-		}
-		case GBM_SELECTED:
-		{
-			signInDialogPressed( (GameWindow *)mData1 );
-			return MSG_HANDLED;
-		}
-	}
-	return MSG_IGNORED;
-}
-
-static WindowMsgHandledType signInDialogInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
-{
-	if (msg != GWM_CHAR || (UnsignedByte)mData1 != KEY_ESC)
-		return MSG_IGNORED;
-
-	if (BitIsSet( (UnsignedByte)mData2, KEY_STATE_UP ) && signInDialogLayout != NULL && !buttonSignInCancel->winIsHidden())
-		signInDialogPressed( buttonSignInCancel );
-	return MSG_HANDLED;
-}
-
-Bool GOSignInDialogOpen( void )
-{
-	if (signInDialogLayout != NULL)
-		return TRUE;
-
-	// a mod or older data without the dialog keeps the message boxes and the sign-in screen
-	if (TheFileSystem == NULL || !TheFileSystem->doesFileExist("Window\\Menus\\GOSignInDialog.wnd"))
-		return FALSE;
-
-	WindowLayout *layout = TheWindowManager->winCreateLayout( "Menus/GOSignInDialog.wnd" );
-	if (layout == NULL)
-		return FALSE;
-
-	GameWindow *root = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("GOSignInDialog.wnd:GOSignInDialogRoot") );
-	GameWindow *title = TheWindowManager->winGetWindowFromId( root, NAMEKEY("GOSignInDialog.wnd:StaticTextTitle") );
-	signInDialogMessage = TheWindowManager->winGetWindowFromId( root, NAMEKEY("GOSignInDialog.wnd:StaticTextMessage") );
-	if (root == NULL || title == NULL || signInDialogMessage == NULL
-		|| !findSignInWindows( root, "GOSignInDialog.wnd:StaticTextSignInStatus", "GOSignInDialog.wnd:ButtonUseAnotherAccount",
-			"GOSignInDialog.wnd:ButtonCancel" ))
-	{
-		layout->destroyWindows();
-		deleteInstance(layout);
-		signInDialogMessage = NULL;
-		staticTextSignInStatus = NULL;
-		buttonUseAnotherAccount = NULL;
-		buttonSignInCancel = NULL;
-		return FALSE;
-	}
-
-	signInDialogLayout = layout;
-	signInDialogRoot = root;
-	signInDialogCancelFunc = NULL;
-	shownSignInStage = ELoginStage::None;
-
-	GadgetStaticTextSetText(title, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInTitle", L"Generals Online"));
-	showSignInDialogStep(SIGN_IN_DIALOG_CHECKING, TheGameText->fetch("GUI:CheckingForPatches"), UnicodeString::TheEmptyString);
-
-	root->winSetSystemFunc(signInDialogSystem);
-	root->winSetInputFunc(signInDialogInput);
-	layout->hide(FALSE);
-	layout->bringForward();
-	root->winBringToTop();
-	TheWindowManager->winSetModal(root);
-	TheWindowManager->winSetFocus(root);
-	return TRUE;
-}
-
-Bool GOSignInDialogIsOpen( void )
-{
-	return signInDialogLayout != NULL;
-}
-
-void GOSignInDialogShowChecking( GameWinMsgBoxFunc cancelFunc )
-{
-	if (signInDialogLayout == NULL)
-		return;
-	signInDialogCancelFunc = cancelFunc;
-	showSignInDialogStep(SIGN_IN_DIALOG_CHECKING, TheGameText->fetch("GUI:CheckingForPatches"), UnicodeString::TheEmptyString);
-}
-
-void GOSignInDialogShowError( UnicodeString title, UnicodeString message, GameWinMsgBoxFunc closeFunc )
-{
-	if (signInDialogLayout == NULL)
-		return;
-	signInDialogCancelFunc = closeFunc;
-	showSignInDialogStep(SIGN_IN_DIALOG_ERROR, title, message);
-}
-
-void GOSignInDialogBeginSignIn( void )
-{
-	if (signInDialogLayout == NULL)
-		return;
-
-	ClearGSMessageBoxes();
-	signInDialogCancelFunc = NULL;
-	showSignInDialogStep(SIGN_IN_DIALOG_SIGN_IN, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInSigningIn", L"Signing in..."), UnicodeString::TheEmptyString);
-
-	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	if (pAuthInterface == nullptr)
-	{
-		GOSignInDialogShowError(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOSignInFailed", L"Login failed."), UnicodeString::TheEmptyString,
-			GenOnlineCancelPatchCheckCallbackAndReopenDropdown);
-		return;
-	}
-
-	pAuthInterface->RegisterForLoginCallback(signInDialogLoginCallback);
-	pAuthInterface->SetSignInScreen(true);
-	pAuthInterface->SetSignInDialog(true);
-	pAuthInterface->BeginLogin();
-	updateSignInDialog(TRUE);
-}
-
-void GOSignInDialogUpdate( void )
-{
-	updateSignInDialog(FALSE);
-}
-
-void GOSignInDialogDestroy( void )
-{
-	if (signInDialogLayout == NULL)
-		return;
-
-	GenOnlineAuthInterface* pAuthInterface = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
-	if (pAuthInterface != nullptr)
-	{
-		pAuthInterface->SetSignInScreen(false);
-		pAuthInterface->SetSignInDialog(false);
-	}
-
-	WindowLayout *layout = signInDialogLayout;
-	signInDialogLayout = NULL;
-	TheWindowManager->winUnsetModal(signInDialogRoot);
-	layout->destroyWindows();
-	deleteInstance(layout);
-
-	signInDialogRoot = NULL;
-	signInDialogMessage = NULL;
-	signInDialogCancelFunc = NULL;
-	staticTextSignInStatus = NULL;
-	buttonUseAnotherAccount = NULL;
-	buttonSignInCancel = NULL;
-	shownSignInStage = ELoginStage::None;
-
-	GameWindow *mainWin = TheWindowManager->winGetWindowFromId( NULL, NAMEKEY("MainMenu.wnd:MainMenuParent") );
-	if (mainWin)
-		TheWindowManager->winSetFocus( mainWin );
 }
 
 void GenOnlineEnableLoginControls( Bool state )
@@ -800,9 +512,17 @@ void GenOnlineLoginMenuInit( WindowLayout *layout, void *userData )
 	}
 
 	// Now we can begin login
+	const bool serverApplied = pAuthInterface->SelectDefaultAccount();
 	pAuthInterface->RegisterForLoginCallback(GenOnlineLoginMenuLoginCallback);
 	pAuthInterface->SetSignInScreen(signInScreen);
-	pAuthInterface->BeginLogin();
+	if (serverApplied)
+	{
+		pAuthInterface->BeginLogin();
+	}
+	else
+	{
+		pAuthInterface->OnLoginComplete(ELoginResult::Failed, "");
+	}
 	updateSignInScreen(TRUE);
 
 
@@ -1252,12 +972,6 @@ WindowMsgHandledType GenOnlineLoginMenuSystem( GameWindow *window, UnsignedInt m
 					{
 						buttonPushed = true;
 						pAuthInterface->CancelLogin();
-						break;
-					}
-					if (control == buttonUseAnotherAccount)
-					{
-						pAuthInterface->UseAnotherAccount();
-						updateSignInScreen(FALSE);
 						break;
 					}
 				}

@@ -249,7 +249,7 @@ MIN_HEIGHT = 18            # a stack gap never shrinks a control below this heig
 # closed menu combo box and entry field height, the edit box draws its text 5 units below its top (W3DTextEntry), so 22
 # keeps the descenders of the 10 pt GO font off the bottom line at every resolution
 COMBO_HEIGHT = 22
-MULTILINE_FIELDS = {"FeedbackDialog.wnd:TextEntryDescription"}  # entry fields drawn as boxes of wrapped lines keep their height
+MULTILINE_FIELDS = {"FeedbackDialog.wnd:TextEntryDescription", "GOSignInDialog.wnd:TextEntryServerAddress", "GOSignInDialog.wnd:TextEntryProxyAddress"}  # entry fields that keep their height: boxes of wrapped lines, and the sign-in address fields sized to the combo boxes above them
 COMBO_FONT = 10            # combos with a larger font keep their height
 COLUMN_REACH = 8           # neighbouring columns of one row are at most this far apart
 # list header cells: the engine sizes list columns from the width less the kit scroll bar column

@@ -30,6 +30,9 @@ void TearDownGenOnline();
 // Signals the shell map login hook, and the teardown signals its logout hook for it.
 void SignalGenOnlineShellLogin();
 
+// Ends the session but keeps the saved account, then opens the sign-in dialog on the saved accounts once the services are down.
+void GenOnlineSwitchAccount();
+
 class GenOnlineGameHooks : public IOnlineGameHooks
 {
 public:

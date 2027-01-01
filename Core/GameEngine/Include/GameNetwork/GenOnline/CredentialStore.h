@@ -1,6 +1,8 @@
 #pragma once
 
+#include <functional>
 #include <string>
+#include <vector>
 
 // One DPAPI-protected credentials.json holds the GO login token of every server and the proxy logins.
 // Every save reads the whole file, changes its own entry and writes the file back, so no entry wipes another.
@@ -25,6 +27,12 @@ bool SavePermissionTicket(const std::string& serverKey, const std::string& ticke
 bool LoadPermissionTicket(const std::string& serverKey, std::string& ticket);
 bool DeletePermissionTicket(const std::string& serverKey);
 
-// moves the token and ticket under legacyKey to serverKey in one write when serverKey has no token, true when serverKey holds the moved token at least for this session
-bool ClaimLegacyLogin(const std::string& legacyKey, const std::string& serverKey);
+// the saved accounts of one OAuth client as a JSON document, see GenOnlineAccounts
+bool LoadAccounts(const std::string& clientId, std::string& document);
+bool SaveAccounts(const std::string& clientId, const std::string& document);
+// When clientId has no saved accounts, takes the token and ticket of the first of legacyKeys that holds a token, builds the accounts of
+// clientId from them with makeDocument and writes that document and the removal of that key in one write. Returns the
+// document, empty when clientId already had accounts or no legacy key held a token.
+std::string MoveLegacyLoginToAccounts(const std::string& clientId, const std::vector<std::string>& legacyKeys,
+	const std::function<std::string(const std::string& token, const std::string& ticket)>& makeDocument);
 }

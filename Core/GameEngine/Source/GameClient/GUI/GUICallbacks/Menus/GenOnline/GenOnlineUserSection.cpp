@@ -7,6 +7,7 @@
 #include "GameClient/GenOnlineDockChat.h"
 
 #include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlineGameHooks.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
 #include "GameClient/Display.h"
@@ -74,7 +75,7 @@ constexpr Int PANEL_BUTTON_HEIGHT = 20;
 constexpr Int PANEL_PERSONA = 36;
 constexpr Int PANEL_STATS = 26;
 constexpr Int PANEL_EDIT_ICON = 14;
-constexpr Int PANEL_BUTTON_ROWS = 1;
+constexpr Int PANEL_BUTTON_ROWS = 2;
 constexpr Int NAME_MIN_LENGTH = 3;
 constexpr Int NAME_MAX_LENGTH = 16;
 
@@ -87,6 +88,7 @@ enum PanelAction
 	ACTION_EDIT_NAME,
 	ACTION_PROFILE,
 	ACTION_SIGN_OUT,
+	ACTION_SWITCH_ACCOUNT,
 	ACTION_STATUS,
 	ACTION_STATUS_MENU
 };
@@ -428,7 +430,11 @@ void runAction(const PanelHit &hit)
 	}
 	case ACTION_SIGN_OUT:
 		closeDropdown();
-		MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out?"), signOutConfirmed, nullptr);
+		MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out? This PC forgets the account."), signOutConfirmed, nullptr);
+		return;
+	case ACTION_SWITCH_ACCOUNT:
+		closeDropdown();
+		GenOnlineSwitchAccount();
 		return;
 	}
 }
@@ -843,15 +849,16 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const ButtonSpec specs[] = {
 		{ ACTION_PROFILE, "GUI:GOUserMyPersona", L"My persona" },
 		{ ACTION_SIGN_OUT, "GUI:GOUserSignOut", L"Sign out" },
+		{ ACTION_SWITCH_ACCOUNT, "GUI:GOUserSwitchAccount", L"Switch account" },
 	};
-	// My persona and Sign out share the one row.
+	// My persona and Sign out share the first row, Switch account has the second.
 	const Int buttonHalf = (textRight - textLeft - gap) / 2;
-	for (Int i = 0; i < 2; ++i)
+	for (Int i = 0; i < 3; ++i)
 	{
 		PanelHit hit;
 		hit.left = i == 1 ? textRight - buttonHalf : textLeft;
 		hit.right = i == 0 ? textLeft + buttonHalf : textRight;
-		hit.top = y;
+		hit.top = i == 2 ? y + buttonHeight + gap : y;
 		hit.bottom = hit.top + buttonHeight;
 		hit.action = specs[i].action;
 		hit.userID = 0;

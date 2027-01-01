@@ -32,7 +32,6 @@
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "Common/GOUIColors.h"
-#include "GameNetwork/GenOnline/CredentialStore.h"
 #include "GameNetwork/GenOnline/GenOnlinePermissionTicket.h"
 #include "GameLogic/GameLogic.h"
 
@@ -192,7 +191,7 @@ namespace
 		{
 			s_ticketLoaded = true;
 			std::string text;
-			if (ServiceConnection::LoadPermissionTicket(GenOnlineAuthInterface::CredentialServerKey(), text))
+			if (GenOnlineAuthInterface::LoadSavedPermissionTicket(text))
 			{
 				AcceptTicket(text, "saved", -1);
 			}
@@ -247,7 +246,7 @@ void FetchPermissionTicket()
 			if (AcceptTicket(text, "new", userID))
 			{
 				s_ticketLoaded = true;
-				ServiceConnection::SavePermissionTicket(GenOnlineAuthInterface::CredentialServerKey(), text);
+				GenOnlineAuthInterface::SavePermissionTicket(text);
 			}
 		});
 }
@@ -257,7 +256,14 @@ void ForgetPermissionTicket()
 	++s_ticketGeneration;
 	s_hasTicket = false;
 	s_ticketLoaded = true;
-	ServiceConnection::DeletePermissionTicket(GenOnlineAuthInterface::CredentialServerKey());
+	GenOnlineAuthInterface::DeleteSavedPermissionTicket();
+}
+
+void ReloadPermissionTicket()
+{
+	++s_ticketGeneration;
+	s_hasTicket = false;
+	s_ticketLoaded = false;
 }
 
 namespace

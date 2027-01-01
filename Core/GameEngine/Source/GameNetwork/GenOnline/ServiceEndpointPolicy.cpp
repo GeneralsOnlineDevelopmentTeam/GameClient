@@ -143,21 +143,49 @@ std::string ThroughMatchDataProxy(const std::string& signedURL, const std::strin
 	return scheme + proxyHost + path;
 }
 
+static const char* const LIVE_SIGN_IN_HOST = "https://login.generals.online";
+
 std::string SignInIssuer(const std::string& origin)
 {
-	// Live issues its tokens from its sign-in host, every other service issues them from its own origin.
+	// Live issues its tokens from its sign-in host, test from its main route, every other service from its own origin.
 	ServiceConnectionSettings automatic;
-	for (const std::string& route : BootstrapRoutes("live", automatic))
+	for (const std::string environment : {"live", "test"})
 	{
-		if (route == origin)
-			return "https://login.generals.online";
+		const std::vector<std::string> routes = BootstrapRoutes(environment, automatic);
+		if (std::find(routes.begin(), routes.end(), origin) != routes.end())
+			return environment == "live" ? LIVE_SIGN_IN_HOST : routes.front();
 	}
 	return origin;
 }
 
-std::string SignInDiscoveryURL(const std::string& origin)
+std::vector<std::string> SignInHosts(const std::string& origin)
 {
-	return SignInIssuer(origin) + "/.well-known/openid-configuration";
+	const std::string issuer = SignInIssuer(origin);
+	// A mirror route tries the sign-in through its own host first. A live mirror forwards /login to the live sign-in host.
+	std::string mirror;
+	if (issuer == LIVE_SIGN_IN_HOST)
+	{
+		static const std::string livePrefix = "api.go.";
+		if (RouteHost(origin).compare(0, livePrefix.size(), livePrefix) == 0)
+			mirror = origin + "/login";
+	}
+	else if (issuer != origin)
+		mirror = origin;
+	if (mirror.empty())
+		return {issuer};
+	return {mirror, issuer};
+}
+
+std::string SignInDiscoveryURL(const std::string& signInHost)
+{
+	return signInHost + "/.well-known/openid-configuration";
+}
+
+std::string ThroughSignInHost(const std::string& endpoint, const std::string& issuer, const std::string& signInHost)
+{
+	if (endpoint.compare(0, issuer.size() + 1, issuer + "/") != 0)
+		return endpoint;
+	return signInHost + endpoint.substr(issuer.size());
 }
 
 std::string RouteHost(const std::string& route)
@@ -270,6 +298,12 @@ std::string RequestURLForLog(const std::string& value, const std::string& servic
 	if (path.find('%') != std::string::npos || !IsTrustedServiceURL(origin + path, serviceBase, false))
 		return origin + "/[redacted]";
 	return origin + GenOnlineRealtime::RestPathForLog(path);
+}
+
+bool HoldsCredential(std::string body)
+{
+	std::transform(body.begin(), body.end(), body.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return body.find("token") != std::string::npos || body.find("device_code") != std::string::npos;
 }
 
 std::string CompatibilityProbePath()

@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlineGameHooks.h"
 #include "GameClient/GenOnlineRankProgress.h"
 
 #include "Common/PlayerTemplate.h"
@@ -1011,7 +1012,9 @@ void GenOnlinePlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 	if(lookAtPlayerID == pAuthInterface->GetUserID())
 	{
 		//buttonbuttonOptions->winHide(FALSE);
-		buttonSetLocale->winHide(TRUE);
+		// The locale button of the GameSpy screen has no use online, so it switches the account on the own player info.
+		buttonSetLocale->winHide(FALSE);
+		buttonSetLocale->winSetText(UnicodeString(L"SWITCH ACCOUNT"));
 		buttonDeleteAccount->winHide(FALSE);
 		buttonDeleteAccount->winSetText(UnicodeString(L"LOGOUT"));
 		checkBoxAsianFont->winHide(TRUE);
@@ -1176,6 +1179,13 @@ WindowMsgHandledType GenOnlinePlayerInfoOverlaySystem( GameWindow *window, Unsig
 					//GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					GameSpyOpenOverlay( GSOVERLAY_BUDDY );
 				}
+				else if (controlID == buttonSetLocaleID && GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>() != nullptr
+					&& lookAtPlayerID == GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>()->GetUserID())
+				{
+					RefreshGameListBoxes();
+					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
+					GenOnlineSwitchAccount();
+				}
 				else if (controlID == buttonSetLocaleID)
 				{
 					RefreshGameListBoxes();
@@ -1189,7 +1199,7 @@ WindowMsgHandledType GenOnlinePlayerInfoOverlaySystem( GameWindow *window, Unsig
 					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 
-					MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out?"), messageBoxYes, NULL);
+					MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out? This PC forgets the account."), messageBoxYes, NULL);
 				}
 				else if (controlID == checkBoxAsianFontID)
 				{

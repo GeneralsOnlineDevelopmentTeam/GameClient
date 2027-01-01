@@ -115,6 +115,7 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineStartingCash.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyFilterMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLoginMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineSignInDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMapSelectMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
@@ -226,6 +227,8 @@ list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/GenOnline/Realtime/RealtimeProtocol.h
     Include/GameNetwork/GenOnline/Realtime/RealtimeSignIn.h
     Include/GameNetwork/GenOnline/GenOnlineSignIn.h
+    Include/GameNetwork/GenOnline/GenOnlineAccounts.h
+    Include/GameNetwork/GenOnline/GenOnlineQRCode.h
     Include/GameNetwork/GenOnline/GenOnlineRealtimeBridge.h
     Include/GameNetwork/GenOnline/WifiLowLatency.h
     Include/GameNetwork/GenOnline/GenOnlineSlots.h
@@ -265,6 +268,10 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/GenOnline/GenOnlineReleaseBuild.cpp
     Source/GameNetwork/GenOnline/GenOnlineReplayGenerations.cpp
     Source/GameNetwork/GenOnline/GenOnlineSignIn.cpp
+    Source/GameNetwork/GenOnline/GenOnlineAccounts.cpp
+    Source/GameNetwork/GenOnline/GenOnlineQRCode.cpp
+    Source/GameNetwork/GenOnline/Vendor/qrcodegen/qrcodegen.cpp
+    Source/GameNetwork/GenOnline/Vendor/qrcodegen/qrcodegen.hpp
     Source/GameNetwork/GenOnline/GenOnlineRealtimeBridge.cpp
     Source/GameNetwork/GenOnline/GenOnlineLobbyInterface.cpp
     Source/GameNetwork/GenOnline/GenOnlineMainMenuUtils.cpp

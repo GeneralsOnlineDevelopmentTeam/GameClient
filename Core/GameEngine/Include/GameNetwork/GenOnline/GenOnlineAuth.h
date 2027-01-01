@@ -1,6 +1,7 @@
 #pragma once
 #include "GenOnlineTypes.h"
 #include "GameNetwork/GenOnline/GenOnlineSignIn.h"
+#include "GameNetwork/GenOnline/GenOnlineAccounts.h"
 
 #include <memory>
 #include <vector>
@@ -10,8 +11,16 @@ enum class ELoginStage
 	None,
 	SavedLogin,
 	WaitingForBrowser,
+	// Waiting for the player to confirm the sign-in on another device, GetDeviceCode holds what to show once it arrived.
+	WaitingForDevice,
 	Finishing,
 	Failed
+};
+
+enum class ESignInMethod
+{
+	Browser,
+	Device
 };
 
 class GenOnlineAuthInterface
@@ -29,8 +38,38 @@ public:
 	const std::wstring& GetLoginFailureTitle() const { return m_strLoginFailureTitle; }
 	const std::wstring& GetLoginFailureText() const { return m_strLoginFailureText; }
 
-	void UseAnotherAccount();
 	void CancelLogin();
+
+	// The saved accounts of this game, loaded again from the credentials file.
+	const GenOnlineAccounts::AccountList& ReloadSavedAccounts();
+	const GenOnlineAccounts::AccountList& GetSavedAccounts() const { return m_accounts; }
+	// The account the next login signs in with, 0 for a new account.
+	int GetSelectedAccountId() const { return m_selectedAccountId; }
+	// Picks the account of the next login and applies its server, 0 for a new account on the server of SaveConnection.
+	// False with a reason when the server could not be applied.
+	bool SelectAccount(int accountId, std::string& error);
+	// Loads the saved accounts and selects the default one, or a new account when there is none.
+	// False when the server of that account could not be applied.
+	bool SelectDefaultAccount();
+	// Forgets which account was picked, so the offline permissions follow the default account again.
+	void ClearSelectedAccount();
+	const GenOnlineAccounts::ServerChoice& GetNewAccountServer() const { return m_newAccountServer; }
+	// Saves the connection with the server of the selected account, or of a new account. A saved account on another server signs in again.
+	// False with a reason when nothing was saved, the account and its login then stay as they are.
+	bool SaveConnection(const ServiceConnectionSettings& connection, std::string& error);
+	// Removes a saved account and revokes its login when the service of this session issued it.
+	void ForgetSavedAccount(int accountId);
+
+	// The interactive sign-in of a new or expired login. Switching while one waits starts the other one at once.
+	ESignInMethod GetSignInMethod() const { return m_signInMethod; }
+	void UseSignInMethod(ESignInMethod method);
+	bool HasDeviceCode() const { return m_bHasDeviceCode; }
+	const GenOnlineSignIn::DeviceCode& GetDeviceCode() const { return m_deviceCode; }
+	// Milliseconds of the clock of UtcNowMs when the shown code runs out.
+	int64_t GetDeviceCodeExpiry() const { return m_deviceCodeExpiry; }
+	// Drops a login that has not registered its session yet without tearing the services down, so the dialog can offer another account.
+	// False when the login already went too far.
+	bool AbandonLogin();
 
 	std::string GetDisplayName()
 	{
@@ -88,7 +127,8 @@ public:
 	// Ends the session on the service and revokes the refresh token. The done callback runs once both answered or the logout timed out.
 	// The online services must stay up until then, because their teardown cancels the requests.
 	// The done callback runs inside the HTTP tick, so it only sets flags and never tears the services down itself.
-	void LogoutOfMyAccount(std::function<void()> fnDone);
+	// bForget false keeps the saved account and its refresh token, for Switch account.
+	void LogoutOfMyAccount(std::function<void()> fnDone, bool bForget = true);
 
 	static std::string GetCredentialsFilePath();
 
@@ -103,19 +143,36 @@ public:
 	// The origin of the realtime hub and the v1 REST endpoints, or empty without a trusted route.
 	static std::string ServiceOrigin();
 
-	// The key of this server in the credentials file.
-	static std::string CredentialServerKey();
+	// The permission ticket of the signed in account, or of the default account while signed out.
+	static bool LoadSavedPermissionTicket(std::string& ticket);
+	static void SavePermissionTicket(const std::string& ticket);
+	static void DeleteSavedPermissionTicket();
 
 private:
 	void LoginAsSecondaryDevAccount();
 
 	bool GetCredentials();
 	void DeleteSavedCredentials();
+	// The service rejected the saved login. The account stays selected, so a retry signs in again on its server.
+	void DropSavedLogin();
+	// Saves the signed in account into the selected entry once the session named the user, and makes it the default.
+	void RememberSignedInAccount();
+	void SaveAccounts();
+	// Stores the refresh token that replaced a spent one after the login that asked for it was left.
+	void KeepLateTokens(const std::string& strOrigin, const std::string& strSpentToken, const GenOnlineRealtime::TokenResponse& tokens);
 
 	// promptLogin shows the sign-in form even when the browser is still signed in: no saved login, or the player chose another account.
+	void StartInteractiveSignIn(int loginAttempt, bool promptLogin);
 	void StartBrowserSignIn(int loginAttempt, bool promptLogin);
-	void CompleteSignIn(const GenOnlineRealtime::TokenResponse& tokens, int loginAttempt);
-	void ApplyTokens(const GenOnlineRealtime::TokenResponse& tokens);
+	void StartDeviceSignIn(int loginAttempt);
+	// Where a set of tokens comes from. Only a refresh is known to belong to the user of the selected account.
+	enum class ETokenSource
+	{
+		Refresh,
+		Interactive
+	};
+	void CompleteSignIn(const GenOnlineRealtime::TokenResponse& tokens, ETokenSource source, int loginAttempt);
+	void ApplyTokens(const GenOnlineRealtime::TokenResponse& tokens, ETokenSource source);
 	void RegisterSession(std::function<void(int statusCode, const std::string& strBody)> fnDone);
 	void SendSessionRegistration(std::function<void(int statusCode, const std::string& strBody)> fnDone);
 	void RefreshTokens(std::function<void(bool bRefreshed)> fnDone);
@@ -133,6 +190,8 @@ private:
 	ELoginStage m_loginStage = ELoginStage::None;
 	// GenOnline @feature arcticdolphin 08/11/2026 Bumped by each login start so replies to an abandoned attempt are dropped.
 	int m_loginAttempt = 0;
+	// The login attempt that waits until an earlier refresh with its token is answered, -1 for none.
+	int m_loginAwaitingRefresh = -1;
 
 	std::string m_strToken = std::string();
 	int64_t m_userID = -1;
@@ -154,4 +213,16 @@ private:
 	std::vector<std::function<void(bool)>> m_refreshWaiters;
 	std::function<void()> m_logoutDone;
 	int64_t m_logoutDeadline = -1;
+	bool m_bLogoutKeepsAccount = false;
+	// Only the answer of a running refresh of a kept account is missing.
+	bool m_bLogoutAwaitsRefresh = false;
+
+	GenOnlineAccounts::AccountList m_accounts;
+	int m_selectedAccountId = 0;
+	GenOnlineAccounts::ServerChoice m_newAccountServer;
+	ESignInMethod m_signInMethod = ESignInMethod::Browser;
+	bool m_bPromptLogin = true;
+	bool m_bHasDeviceCode = false;
+	GenOnlineSignIn::DeviceCode m_deviceCode;
+	int64_t m_deviceCodeExpiry = -1;
 };

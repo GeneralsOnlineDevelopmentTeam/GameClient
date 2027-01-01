@@ -188,7 +188,7 @@ bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error
 }
 #endif
 
-const char* const Sections[] = { "tokens", "proxies", "tickets" };
+const char* const Sections[] = { "tokens", "proxies", "tickets", "accounts" };
 
 void Normalize(Json& doc)
 {
@@ -565,26 +565,48 @@ bool DeletePermissionTicket(const std::string& serverKey)
 	return serverKey.empty() || Remove("tickets", serverKey);
 }
 
-bool ClaimLegacyLogin(const std::string& legacyKey, const std::string& serverKey)
+bool LoadAccounts(const std::string& clientId, std::string& document)
 {
-	if (legacyKey.empty() || serverKey.empty() || legacyKey == serverKey)
+	Json value;
+	if (clientId.empty() || !Find("accounts", clientId, value) || !value.is_object())
 		return false;
+	document = value.dump();
+	return true;
+}
+
+bool SaveAccounts(const std::string& clientId, const std::string& document)
+{
+	const Json value = Json::parse(document, nullptr, false);
+	if (clientId.empty() || value.is_discarded() || !value.is_object())
+		return false;
+	return Change("accounts", clientId, &value);
+}
+
+std::string MoveLegacyLoginToAccounts(const std::string& clientId, const std::vector<std::string>& legacyKeys,
+	const std::function<std::string(const std::string& token, const std::string& ticket)>& makeDocument)
+{
+	if (clientId.empty() || !makeDocument)
+		return std::string();
 	std::lock_guard<std::mutex> lock(storeMutex);
 	const InterprocessLock fileLock(LockPath());
 	NoteLock(fileLock);
 	Json doc = Merged();
-	const auto token = doc["tokens"].find(legacyKey);
-	if (doc["tokens"].contains(serverKey) || token == doc["tokens"].end() || !token->is_string())
-		return false;
-
-	const Json movedToken = *token;
-	const auto ticket = doc["tickets"].find(legacyKey);
-	const Json movedTicket = ticket != doc["tickets"].end() ? *ticket : Json(nullptr);
-	std::vector<CredentialEdit> edits = { { "tokens", serverKey, &movedToken }, { "tokens", legacyKey, nullptr },
-		{ "tickets", legacyKey, nullptr } };
-	if (movedTicket.is_string())
-		edits.push_back({ "tickets", serverKey, &movedTicket });
-	ApplyLocked(doc, edits);
-	return true;
+	if (doc["accounts"].contains(clientId))
+		return std::string();
+	for (const std::string& key : legacyKeys)
+	{
+		const auto token = key.empty() ? doc["tokens"].end() : doc["tokens"].find(key);
+		if (token == doc["tokens"].end() || !token->is_string() || token->get<std::string>().empty())
+			continue;
+		const auto ticket = doc["tickets"].find(key);
+		const std::string document = makeDocument(token->get<std::string>(), ticket != doc["tickets"].end() && ticket->is_string() ? ticket->get<std::string>() : std::string());
+		const Json accounts = Json::parse(document, nullptr, false);
+		if (accounts.is_discarded() || !accounts.is_object())
+			return std::string();
+		// The other game may still claim a later legacy key, so only the key taken goes.
+		ApplyLocked(doc, { { "accounts", clientId, &accounts }, { "tokens", key, nullptr }, { "tickets", key, nullptr } });
+		return document;
+	}
+	return std::string();
 }
 }

@@ -133,8 +133,12 @@ extern WindowMsgHandledType GenOnlineGameSetupMenuSystem( GameWindow *window, Un
 // Sign in dialog over the main menu for the whole Online path. Open returns FALSE when its layout is missing.
 extern Bool GOSignInDialogOpen( void );
 extern Bool GOSignInDialogIsOpen( void );
+// The next sign-in in the dialog opens on the saved accounts instead of signing in with the default one, for Switch account.
+extern void GenOnlineSignInDialogRequestAccounts( void );
 extern void GOSignInDialogShowChecking( GameWinMsgBoxFunc cancelFunc );
 extern void GOSignInDialogShowError( UnicodeString title, UnicodeString message, GameWinMsgBoxFunc closeFunc );
+// A failed version check, which the player can repeat with another connection or account.
+extern void GenOnlineSignInDialogShowCheckFailed( UnicodeString title, UnicodeString message, GameWinMsgBoxFunc closeFunc );
 extern void GOSignInDialogBeginSignIn( void );
 extern void GOSignInDialogUpdate( void );
 extern void GOSignInDialogDestroy( void );

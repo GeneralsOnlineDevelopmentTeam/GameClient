@@ -75,52 +75,6 @@ protected:
 };
 }
 
-TEST_F(CredentialStoreTest, TheLegacyLoginMovesToTheFirstGameThatClaimsIt)
-{
-	ASSERT_TRUE(ServiceConnection::SaveRefreshToken("go", "shared-token"));
-	ASSERT_TRUE(ServiceConnection::SavePermissionTicket("go", "shared-ticket"));
-
-	EXPECT_TRUE(ServiceConnection::ClaimLegacyLogin("go", "go|genonline_zerohour"));
-
-	std::string value;
-	ASSERT_TRUE(ServiceConnection::LoadRefreshToken("go|genonline_zerohour", value));
-	EXPECT_EQ(value, "shared-token");
-	ASSERT_TRUE(ServiceConnection::LoadPermissionTicket("go|genonline_zerohour", value));
-	EXPECT_EQ(value, "shared-ticket");
-	EXPECT_FALSE(ServiceConnection::LoadRefreshToken("go", value));
-	EXPECT_FALSE(ServiceConnection::LoadPermissionTicket("go", value));
-
-	EXPECT_FALSE(ServiceConnection::ClaimLegacyLogin("go", "go|genonline_generals"));
-	EXPECT_FALSE(ServiceConnection::LoadRefreshToken("go|genonline_generals", value));
-}
-
-TEST_F(CredentialStoreTest, AGameThatHasItsOwnLoginLeavesTheLegacyLoginToTheOther)
-{
-	ASSERT_TRUE(ServiceConnection::SaveRefreshToken("go", "shared-token"));
-	ASSERT_TRUE(ServiceConnection::SaveRefreshToken("go|genonline_zerohour", "own-token"));
-
-	EXPECT_FALSE(ServiceConnection::ClaimLegacyLogin("go", "go|genonline_zerohour"));
-
-	std::string value;
-	ASSERT_TRUE(ServiceConnection::LoadRefreshToken("go|genonline_zerohour", value));
-	EXPECT_EQ(value, "own-token");
-	ASSERT_TRUE(ServiceConnection::LoadRefreshToken("go", value));
-	EXPECT_EQ(value, "shared-token");
-}
-
-TEST_F(CredentialStoreTest, AClaimThatCannotBeWrittenStillHoldsForThisSession)
-{
-	ASSERT_TRUE(ServiceConnection::SaveRefreshToken("go", "shared-token"));
-	SetReadOnly(true);
-
-	EXPECT_TRUE(ServiceConnection::ClaimLegacyLogin("go", "go|genonline_zerohour"));
-
-	std::string value;
-	ASSERT_TRUE(ServiceConnection::LoadRefreshToken("go|genonline_zerohour", value));
-	EXPECT_EQ(value, "shared-token");
-	EXPECT_FALSE(ServiceConnection::LoadRefreshToken("go", value));
-}
-
 TEST_F(CredentialStoreTest, AFileWithoutTicketsLoadsNoTicket)
 {
 	ASSERT_TRUE(ServiceConnection::SaveRefreshToken("go", "token"));

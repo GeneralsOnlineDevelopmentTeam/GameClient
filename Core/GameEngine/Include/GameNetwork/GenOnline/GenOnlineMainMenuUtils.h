@@ -22,6 +22,8 @@
 
 void GenOnlineHTTPThinkWrapper();
 void GenOnlineStartPatchCheck();
+// The version check on its own, for another try after the connection changed.
+void GenOnlineCheckVersion();
 void GenOnlineCancelPatchCheckCallback();
 // GenOnline @feature arcticdolphin 09/11/2026 Ends an Online attempt: closes the sign-in dialog, tears the online services down and shows the main menu again.
 void GenOnlineCancelPatchCheckCallbackAndReopenDropdown();

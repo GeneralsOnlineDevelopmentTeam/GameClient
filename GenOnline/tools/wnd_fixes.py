@@ -399,7 +399,7 @@ DIALOG_WIDTHS = {
     "Window/Menus/PopupHostGame.wnd": ("ParentHostPopUp", 300),
     "Window/Menus/PopupJoinGame.wnd": ("ParentJoinPopUp", 300),
     "Window/Menus/PopupLocaleSelect.wnd": ("ParentLocaleSelect", 288),
-    "Window/Menus/GOSignInDialog.wnd": ("GOSignInDialogParent", 288),
+    "Window/Menus/GOSignInDialog.wnd": ("GOSignInDialogParent", 440),
     "Window/Menus/GenOnlineSanctionDialog.wnd": ("SanctionDialogParent", 288),
     "Window/Menus/GenOnlineMyReportsDialog.wnd": ("MyReportsDialogParent", 340),
 }

@@ -398,7 +398,13 @@ Bool GameWindowManager::isHandCursorWindow(GameWindow* window, Int mouseX, Int m
 void GameWindowManager::linkWindow( GameWindow *window )
 {
 	GameWindow *lastModalWindow = nullptr;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 01/01/2027 The modal window that takes the input goes in front of every other window.
+	const Bool takesInput = m_modalHead != nullptr && m_modalHead->window == window;
+	GameWindow *tmp = takesInput ? nullptr : m_windowList;
+#else
 	GameWindow *tmp = m_windowList;
+#endif
 	while (tmp)
 	{
 		const ModalWindow *modal = m_modalHead;
@@ -1772,6 +1778,9 @@ Int GameWindowManager::winSetModal( GameWindow *window )
 			previous->next = existing->next;
 			existing->next = m_modalHead;
 			m_modalHead = existing;
+#if defined(GENONLINE)
+			window->winBringToTop();
+#endif
 		}
 
 		return WIN_ERR_OK;
@@ -1789,6 +1798,12 @@ Int GameWindowManager::winSetModal( GameWindow *window )
 	modal->window = window;
 	modal->next = m_modalHead;
 	m_modalHead = modal;
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 01/01/2027 A second modal window was linked behind the first one, so it took the input unseen.
+	if( modal->next != nullptr )
+		window->winBringToTop();
+#endif
 
 	return WIN_ERR_OK;
 

@@ -60,8 +60,10 @@ void FillChatTime(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Channe
 bool HasPermission(const char* szPermission);
 // Asks the service for a new permission ticket and saves it with the login.
 void FetchPermissionTicket();
-// Drops the saved permission ticket, called whenever the saved login is forgotten.
+// Drops the saved permission ticket.
 void ForgetPermissionTicket();
+// Drops only the loaded permission ticket, so the next offline check loads the one of the account that counts now.
+void ReloadPermissionTicket();
 
 // Keeps the name, name tag and badges of every member the service sends, so any view of a user can show its name, role and Name#tag.
 void RememberMember(const GenOnlineRealtime::Member& member);
