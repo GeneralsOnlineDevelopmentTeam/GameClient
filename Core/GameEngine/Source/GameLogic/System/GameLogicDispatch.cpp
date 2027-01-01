@@ -2416,20 +2416,8 @@ bool GameLogic::onPingLocation(MAYBE_UNUSED GameMessage *msg)
 	// player names are untrusted, so never let them reach a format string
 	TheInGameUI->messageNoFormat(message);
 
-	// Each ping has its own sound, so allies tell them apart without looking. The sounds of GenOnlinePings.ini pan towards the
-	// pinged spot and stay audible anywhere on the map, and the receiving player owns them, so every ally and observer hears it.
-	const char *pingSoundName = "GenOnlinePingOnMyWay";
-	switch (pingType)
-	{
-		case UI_PING_DANGER:				pingSoundName = "GenOnlinePingDanger"; break;
-		case UI_PING_ENEMY_MISSING:	pingSoundName = "GenOnlinePingEnemyMissing"; break;
-		case UI_PING_ASSIST:				pingSoundName = "GenOnlinePingAssist"; break;
-		default:										break;
-	}
-	AudioEventRTS pingSound(pingSoundName);
-	pingSound.setPlayerIndex(localPlayer->getPlayerIndex());
-	pingSound.setPosition(&pos);
-	TheAudio->addAudioEvent(&pingSound);
+	// GenOnline @tweak arcticdolphin 20/12/2026 Pings speak the beacon line of EVA, in the voice of the faction of the receiving player.
+	TheEva->setShouldPlay(EVA_BeaconDetected);
 
 	return true;
 }

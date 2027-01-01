@@ -646,7 +646,13 @@ void MetaEventTranslator::onKeyPressed(GameMessageDisposition &disp, KeyState sy
 		if (!isMessageUsable(map->m_usableIn))
 			continue;
 
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 01/01/2027 A modifier pressed while the ping wheel is held must not hide the release that closes the wheel.
+		const Bool isMatchingModState = map->m_modState == keyModState || map->m_meta == GameMessage::MSG_META_END_PING_WHEEL;
+		const Bool isMatchingKeyCombo = map->m_key == keyType && isMatchingModState;
+#else
 		const Bool isMatchingKeyCombo = map->m_key == keyType && map->m_modState == keyModState;
+#endif
 		const Bool isMatchingTransitionUp = map->m_transition == UP && (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isMatchingTransitionDown = map->m_transition == DOWN && (systemKeyState & KEY_STATE_DOWN) != 0;
 		//const Bool isMatchingTransitionDoubleDown = map->m_transition == DOUBLEDOWN && (systemKeyState & KEY_STATE_DOWN) && m_lastKeyDown == key;

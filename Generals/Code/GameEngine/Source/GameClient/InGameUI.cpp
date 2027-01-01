@@ -5872,7 +5872,9 @@ void InGameUI::clearFloatingText()
 // MAP PINGS //////////////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-static const Real PING_SECONDS_TO_LIVE = 5.0f;
+static const Real PING_SECONDS_TO_LIVE = 30.0f;
+static const UnsignedInt PING_FRAMES_IN_VIEW = LOGICFRAMES_PER_SECOND * 5;	///< a ping leaves once it was in the view of the local player this long
+static const UnsignedInt PING_FADE_FRAMES = LOGICFRAMES_PER_SECOND;
 static const Int  PING_MAX_ACTIVE = 32;					///< older pings are retired once this many are on screen
 static const Real PING_RING_MAX_RADIUS = 36.0f;	///< in screen pixels
 static const Real PING_RING_PULSE_FRAMES = (Real)LOGICFRAMES_PER_SECOND * 0.8f;
@@ -5986,6 +5988,7 @@ Bool InGameUI::addPing(const Coord3D* pos, UiPingType type, Int pingingPlayerInd
 	ping->m_type = type;
 	ping->m_color = pingingPlayer->getPlayerColor();
 	ping->m_startFrame = now;
+	ping->m_lastUpdateFrame = now;
 	ping->m_expireFrame = ping->m_startFrame + REAL_TO_UNSIGNEDINT((Real)LOGICFRAMES_PER_SECOND * PING_SECONDS_TO_LIVE);
 
 	// the chat line names the ping, so the marker only names the player
@@ -6006,7 +6009,12 @@ void InGameUI::updatePings()
 	for (UiPingListIt it = m_pingList.begin(); it != m_pingList.end();)
 	{
 		UiPingData* ping = *it;
-		if (now >= ping->m_expireFrame)
+		ICoord2D screen;
+		if (now > ping->m_lastUpdateFrame && TheTacticalView != nullptr && TheTacticalView->worldToScreen(&ping->m_worldPos, &screen))
+			ping->m_seenFrames += now - ping->m_lastUpdateFrame;
+		ping->m_lastUpdateFrame = now;
+
+		if (now >= ping->m_expireFrame || ping->m_seenFrames >= PING_FRAMES_IN_VIEW)
 		{
 			it = m_pingList.erase(it);
 			delete ping;
@@ -6038,12 +6046,12 @@ void InGameUI::drawPings()
 			continue;
 
 		const Real elapsedFrames = (Real)(now - ping->m_startFrame);
-		const Real lifeFraction = elapsedFrames / (Real)(ping->m_expireFrame - ping->m_startFrame);
-
-		// fade out over the last quarter of the lifetime
+		const UnsignedInt lifeLeft = ping->m_expireFrame > now ? ping->m_expireFrame - now : 0;
+		const UnsignedInt viewLeft = PING_FRAMES_IN_VIEW > ping->m_seenFrames ? PING_FRAMES_IN_VIEW - ping->m_seenFrames : 0;
+		const UnsignedInt framesLeft = lifeLeft < viewLeft ? lifeLeft : viewLeft;
 		UnsignedByte a = 255;
-		if (lifeFraction > 0.75f)
-			a = (UnsignedByte)(255.0f * (1.0f - lifeFraction) * 4.0f);
+		if (framesLeft < PING_FADE_FRAMES)
+			a = (UnsignedByte)(255 * framesLeft / PING_FADE_FRAMES);
 
 		const Int* rgb = PingColours[ping->m_type];
 		const Color pingColor = GameMakeColor(rgb[0], rgb[1], rgb[2], a);
@@ -6156,12 +6164,12 @@ void InGameUI::openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnch
 //-------------------------------------------------------------------------------------------------
 /** Stop holding the radial ping selector open and report the highlighted segment, if any */
 //-------------------------------------------------------------------------------------------------
-Bool InGameUI::closePingWheel(UiPingType* selectedType, Coord3D* worldPos)
+Bool InGameUI::closePingWheel(UiPingType* selectedType, Coord3D* worldPos, const ICoord2D& cursorPos)
 {
 	if (!m_pingWheelOpen)
 		return FALSE;
 
-	const Int segment = getPingWheelSelection();
+	const Int segment = getPingWheelSelection(cursorPos);
 	const Bool shown = isPingWheelVisible();
 	m_pingWheelOpen = FALSE;
 	if (m_pingWheelHighlighted >= 0)
@@ -6196,14 +6204,13 @@ Bool InGameUI::isPingWheelVisible() const
 //-------------------------------------------------------------------------------------------------
 /** Which of the four segments the cursor is pointing at, or -1 when it is still in the dead zone */
 //-------------------------------------------------------------------------------------------------
-Int InGameUI::getPingWheelSelection() const
+Int InGameUI::getPingWheelSelection(const ICoord2D& cursorPos) const
 {
 	if (!isPingWheelVisible())
 		return -1;
 
-	const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
-	const Real dx = (Real)(mousePos.x - m_pingWheelCenter.x);
-	const Real dy = (Real)(mousePos.y - m_pingWheelCenter.y);
+	const Real dx = (Real)(cursorPos.x - m_pingWheelCenter.x);
+	const Real dy = (Real)(cursorPos.y - m_pingWheelCenter.y);
 
 	if ((dx * dx) + (dy * dy) < (PING_WHEEL_DEAD_ZONE * PING_WHEEL_DEAD_ZONE))
 		return -1;
@@ -6224,7 +6231,8 @@ void InGameUI::drawPingWheel()
 
 	// a click means the player is giving an order, not pinging, and Alt+Tab takes the focus away with the key still down
 	const MouseIO* mouse = TheMouse->getMouseStatus();
-	if (mouse->leftState == MBS_Down || mouse->rightState == MBS_Down || mouse->middleState == MBS_Down
+	// GenOnline @bugfix arcticdolphin 31/12/2026 A left click on the shown wheel picks a wedge, and this draw runs before the click is handled.
+	if ((mouse->leftState == MBS_Down && !isPingWheelVisible()) || mouse->rightState == MBS_Down || mouse->middleState == MBS_Down
 		|| (TheGameEngine != nullptr && !TheGameEngine->isActive()))
 	{
 		if (!m_pingWheelCancelled && m_pingWheelHighlighted >= 0)
@@ -6239,7 +6247,7 @@ void InGameUI::drawPingWheel()
 
 	const Int cx = m_pingWheelCenter.x;
 	const Int cy = m_pingWheelCenter.y;
-	const Int selected = getPingWheelSelection();
+	const Int selected = getPingWheelSelection(mouse->pos);
 	// a click for each quarter the cursor moves onto, as the menu buttons click
 	if (selected != m_pingWheelHighlighted)
 	{
@@ -6277,6 +6285,34 @@ void InGameUI::drawPingWheel()
 				default: TheDisplay->drawImage(wedgeImage, cx - outer, cy - halfWidth, cx - inner, cy + halfWidth, white); break;
 			}
 		}
+	}
+
+	// GenOnline @feature arcticdolphin 20/12/2026 The line to the cursor turns gold on a wedge, so the pick is clear before the click.
+	{
+		const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
+		const Real dx = (Real)(mousePos.x - cx);
+		const Real dy = (Real)(mousePos.y - cy);
+		const Real length = sqrtf((dx * dx) + (dy * dy));
+		if (length > PING_WHEEL_DEAD_ZONE)
+		{
+			const Int startX = cx + REAL_TO_INT(dx * PING_WHEEL_DEAD_ZONE / length);
+			const Int startY = cy + REAL_TO_INT(dy * PING_WHEEL_DEAD_ZONE / length);
+			const Color lineColor = (selected >= 0) ? GameMakeColor(255, 204, 64, 230) : GameMakeColor(220, 220, 220, 160);
+			TheDisplay->drawLine(startX, startY, mousePos.x, mousePos.y, 4.0f, GameMakeColor(0, 0, 0, 160));
+			TheDisplay->drawLine(startX, startY, mousePos.x, mousePos.y, 2.0f, lineColor);
+		}
+	}
+
+	// GenOnline @feature arcticdolphin 20/12/2026 The cross in the hub shows that a click or a release there dismisses the wheel.
+	{
+		static const Real CROSS_HALF = 0.11f;
+		const Int half = REAL_TO_INT(CROSS_HALF * PING_WHEEL_RADIUS);
+		const Color shadow = GameMakeColor(0, 0, 0, 200);
+		const Color cross = (selected < 0) ? GameMakeColor(255, 204, 64, 255) : GameMakeColor(220, 220, 220, 200);
+		TheDisplay->drawLine(cx - half, cy - half, cx + half, cy + half, 5.0f, shadow);
+		TheDisplay->drawLine(cx - half, cy + half, cx + half, cy - half, 5.0f, shadow);
+		TheDisplay->drawLine(cx - half, cy - half, cx + half, cy + half, 3.0f, cross);
+		TheDisplay->drawLine(cx - half, cy + half, cx + half, cy - half, 3.0f, cross);
 	}
 
 	// the highlighted ping is named by the standard cursor tooltip, which shows at once while the wheel is up
@@ -6397,6 +6433,8 @@ UiPingData::UiPingData()
 	m_color = 0;
 	m_startFrame = 0;
 	m_expireFrame = 0;
+	m_seenFrames = 0;
+	m_lastUpdateFrame = 0;
 	m_label = TheDisplayStringManager->newDisplayString();
 }
 

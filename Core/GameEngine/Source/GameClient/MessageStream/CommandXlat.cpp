@@ -1117,28 +1117,41 @@ static void sendPing( UiPingType type, const Coord3D& world )
 }
 
 #if defined(_WIN32)
-// The ping wheel is held on Caps Lock, and Windows toggles Caps Lock on every press. Its state is noted while the key is up and
-// put back with one more press once the wheel closes, and that press is not taken for a new ping wheel.
+// GenOnline @bugfix arcticdolphin 30/12/2026 Windows toggles Caps Lock on every press, so one injected press undoes the toggle of each press that belongs to the ping wheel.
 static Bool s_capsLockWasOn = FALSE;
-// only a press that opened the wheel is undone, so Caps Lock still works for typing in the chat
-static Bool s_pingWheelOpenedByPress = FALSE;
-static DWORD s_capsLockRestoredAt = 0;
-static const DWORD CAPS_LOCK_RESTORE_MS = 250;
+static Bool s_capsPressOwned = FALSE;
+// The injected key down and key up come back through the message stream, where the ping wheel must skip them.
+static Int s_capsSyntheticEvents = 0;
+static DWORD s_capsSyntheticDeadline = 0;
+// An injected press that never comes back must not swallow a real press for longer than this.
+static const DWORD CAPS_LOCK_RESTORE_MS = 1000;
+// A released key is seen here up to two frames before its key up is handled, so the undo of a missed key up waits longer than that.
+static const Int CAPS_LOCK_MISSED_UP_FRAMES = 3;
+static Int s_capsUpFrames = 0;
 
 static Bool isRestoringCapsLock()
 {
-	return s_capsLockRestoredAt != 0 && GetTickCount() - s_capsLockRestoredAt < CAPS_LOCK_RESTORE_MS;
+	if (s_capsSyntheticEvents > 0 && (Int)(GetTickCount() - s_capsSyntheticDeadline) >= 0)
+		s_capsSyntheticEvents = 0;
+	return s_capsSyntheticEvents > 0;
 }
 
-static void noteCapsLock()
+static Bool takeSyntheticCapsEvent()
 {
-	if ((GetAsyncKeyState(VK_CAPITAL) & 0x8000) == 0 && !isRestoringCapsLock())
-		s_capsLockWasOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+	if (!isRestoringCapsLock())
+		return FALSE;
+	--s_capsSyntheticEvents;
+	return TRUE;
 }
 
 static void restoreCapsLock()
 {
-	if (isRestoringCapsLock() || ((GetKeyState(VK_CAPITAL) & 0x0001) != 0) == s_capsLockWasOn)
+	// The injected key down only reaches the ping wheel while no modifier is held, so noteCapsLock retries once the modifiers are up.
+	if (((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0)
+		return;
+
+	s_capsPressOwned = FALSE;
+	if (((GetKeyState(VK_CAPITAL) & 0x0001) != 0) == s_capsLockWasOn)
 		return;
 
 	INPUT press[2] = {};
@@ -1146,16 +1159,45 @@ static void restoreCapsLock()
 	press[0].ki.wVk = VK_CAPITAL;
 	press[1] = press[0];
 	press[1].ki.dwFlags = KEYEVENTF_KEYUP;
-	s_capsLockRestoredAt = GetTickCount();
+	s_capsSyntheticEvents = 2;
+	s_capsSyntheticDeadline = GetTickCount() + CAPS_LOCK_RESTORE_MS;
 	SendInput(2, press, sizeof(INPUT));
+}
+
+// The injected press goes to the window in front and comes back only while input is enabled, so a missed key up waits for both.
+static void noteCapsLock()
+{
+	if (isRestoringCapsLock() || (GetAsyncKeyState(VK_CAPITAL) & 0x8000) != 0)
+	{
+		s_capsUpFrames = 0;
+		return;
+	}
+
+	if (s_capsPressOwned)
+	{
+		if (s_capsUpFrames < CAPS_LOCK_MISSED_UP_FRAMES)
+			++s_capsUpFrames;
+		else if (TheGameEngine != nullptr && TheGameEngine->isActive() && TheInGameUI->getInputEnabled())
+			restoreCapsLock();
+		return;
+	}
+	s_capsLockWasOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+}
+
+static Bool ownsCapsLockPress()
+{
+	return TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && !isTextInputActive();
 }
 #endif
 
 static void beginPingWheel()
 {
 #if defined(_WIN32)
-	if (isRestoringCapsLock())
+	if (takeSyntheticCapsEvent())
 		return;
+	// Windows toggles Caps Lock for this press even when no wheel opens.
+	if (ownsCapsLockPress())
+		s_capsPressOwned = TRUE;
 #endif
 	// a held key repeats, and the wheel that is open already keeps its spot and its time
 	if (TheInGameUI->isPingWheelOpen())
@@ -1171,21 +1213,30 @@ static void beginPingWheel()
 		return;
 
 	TheInGameUI->openPingWheel( &world, &mousePos );
-#if defined(_WIN32)
-	s_pingWheelOpenedByPress = TRUE;
-#endif
+}
+
+// GenOnline @feature arcticdolphin 20/12/2026 A click on the shown wheel sends the ping of the clicked wedge, or dismisses the wheel from its hub.
+void GenOnlineClickPingWheel( const ICoord2D& clickPos )
+{
+	UiPingType type = UI_PING_ENEMY_MISSING;
+	Coord3D world;
+	if (TheInGameUI->closePingWheel( &type, &world, clickPos ) && canPing())
+		sendPing( type, world );
 }
 
 static void endPingWheel()
 {
+#if defined(_WIN32)
+	if (takeSyntheticCapsEvent())
+		return;
+#endif
 	UiPingType type = UI_PING_ENEMY_MISSING;
 	Coord3D world;
-	if (TheInGameUI->closePingWheel( &type, &world ) && canPing())
+	if (TheInGameUI->closePingWheel( &type, &world, TheMouse->getMouseStatus()->pos ) && canPing())
 		sendPing( type, world );
 #if defined(_WIN32)
-	if (s_pingWheelOpenedByPress)
+	if (s_capsPressOwned)
 		restoreCapsLock();
-	s_pingWheelOpenedByPress = FALSE;
 #endif
 }
 #endif

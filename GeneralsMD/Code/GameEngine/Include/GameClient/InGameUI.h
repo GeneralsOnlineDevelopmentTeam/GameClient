@@ -312,6 +312,8 @@ public:
 	Color					m_color;					///< colour of the pinging player, for the name above the marker
 	UnsignedInt			m_startFrame;			///< frame the ping was created on
 	UnsignedInt			m_expireFrame;		///< frame the ping disappears on
+	UnsignedInt			m_seenFrames;		///< logic frames the ping spent in the view of the local player
+	UnsignedInt			m_lastUpdateFrame;	///< frame the time in view was last counted on
 	DisplayString*	m_label;					///< name of the pinging player, drawn above the marker
 };
 
@@ -594,8 +596,9 @@ public:  // ********************************************************************
 
 	// Radial ping selector
 	virtual void openPingWheel(const Coord3D* worldPos, const ICoord2D* screenAnchor);
-	virtual Bool closePingWheel(UiPingType* selectedType, Coord3D* worldPos);	///< TRUE when a segment was highlighted
+	virtual Bool closePingWheel(UiPingType* selectedType, Coord3D* worldPos, const ICoord2D& cursorPos);	///< TRUE when a segment was highlighted
 	virtual Bool isPingWheelOpen() const { return m_pingWheelOpen; }
+	Bool isPingWheelVisible() const;			///< open, not cancelled, and held long enough to show
 #endif
 
 
@@ -887,8 +890,7 @@ protected:
 	void drawPings();											///< draw all active map pings
 	void clearPings();										///< clear the map ping list
 
-	Int getPingWheelSelection() const;		///< segment under the cursor, or -1 when inside the dead zone
-	Bool isPingWheelVisible() const;			///< open, not cancelled, and held long enough to show
+	Int getPingWheelSelection(const ICoord2D& cursorPos) const;		///< segment under the cursor, or -1 when inside the dead zone
 	void drawPingWheel();									///< draw the radial ping selector
 #endif
 
